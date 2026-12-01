@@ -479,15 +479,20 @@ function blocksNow() {
 let blockLogs = {}; // "date|key" -> log
 const bKey = (it) => `${it.t}@${it.s || ""}`;
 const bDocId = (date, it) => "b_" + date + "_" + bKey(it).replace(/[^A-Za-z0-9]/g, "").slice(0, 80);
+// Steps that come from Daily Rhythm, used until steps are saved on the block itself
+const DEFAULT_STEPS = {
+  "EdW|Morning routine": ["Wash his hands", "Make his breakfast", "Clean up after himself", "Eat his breakfast", "Get ready for shower", "Get in the shower", "Brush his teeth", "Check his clothes", "Hygiene"]
+};
+let curClient = "";
 function stepsOf(it, date) {
   const byDay = it.stepsByDay && it.stepsByDay[date.getDay()];
   if (byDay && byDay.length) return byDay;
   if (it.steps && it.steps.length) return it.steps;
   if (it.tasks && it.tasks.length) return it.tasks.map((t) => t.t);
-  return [];
+  return DEFAULT_STEPS[curClient + "|" + it.t] || [];
 }
 async function loadBlockLogs(client) {
-  blockLogs = {};
+  blockLogs = {}; curClient = client.id;
   try {
     const snap = await getDocs(collection(db, "clients", client.id, "sessions"));
     snap.docs.forEach((d) => { const v = d.data(); if (v.kind === "block") blockLogs[v.date + "|" + v.block] = { id: d.id, ...v }; });
