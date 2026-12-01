@@ -447,12 +447,13 @@ async function loadSchedule(client) {
     getDoc(doc(db, "clients", client.id, "info", "upcoming")).catch(() => null)
   ]);
   upcoming = (up && up.exists() && up.data().list) || [];
+  await loadBlockLogs(client);
   const fixEnd = (list) => list.map((it) => it.tasks && it.tasks.length ? { ...it, e: it.tasks.reduce((m, t) => (mins(t.e) > mins(m) ? t.e : m), it.e) } : it);
   plans = {};
   [pa, pb].forEach((x) => { if (x && x.exists()) { const v = x.data(); Object.entries(v.plans || {}).forEach(([k, p]) => (plans[k] = { ...p, opts: v.opts || [] })); } });
   sched = {
-    current: fixEnd(cur.exists() ? cur.data().items || [] : []),
-    sdp: fixEnd(sdp.exists() ? sdp.data().items || [] : []),
+    current: fixEnd(cur.exists() ? cur.data().items || [] : []).map((it, i) => ({ ...it, _plan: "current", _i: i })),
+    sdp: fixEnd(sdp.exists() ? sdp.data().items || [] : []).map((it, i) => ({ ...it, _plan: "sdp", _i: i })),
     switchDate: top.exists() ? top.data().switchDate || null : null,
     staff: staff.docs.map((d) => d.data())
   };
@@ -469,6 +470,134 @@ function blocksNow() {
   const hits = blocksFor(now).filter((it) => it.s && (mins(it.e) > mins(it.s) ? nm >= mins(it.s) && nm < mins(it.e) : nm >= mins(it.s)));
   blocksFor(y).forEach((it) => { if (it.s && mins(it.e) <= mins(it.s) && it.e !== "24:00" && nm < mins(it.e)) hits.push(it); });
   return hits;
+}
+
+// ---------------- Block steps and notes (like Daily Rhythm) ----------------
+// Each schedule block can have steps. Tap a block's "0/5" button to open it:
+// tap each step for ✓ (done) or − (skipped), say who worked, and add notes.
+// What happened each day is saved in "sessions" (kind: "block").
+let blockLogs = {}; // "date|key" -> log
+const bKey = (it) => `${it.t}@${it.s || ""}`;
+const bDocId = (date, it) => "b_" + date + "_" + bKey(it).replace(/[^A-Za-z0-9]/g, "").slice(0, 80);
+function stepsOf(it, date) {
+  const byDay = it.stepsByDay && it.stepsByDay[date.getDay()];
+  if (byDay && byDay.length) return byDay;
+  if (it.steps && it.steps.length) return it.steps;
+  if (it.tasks && it.tasks.length) return it.tasks.map((t) => t.t);
+  return [];
+}
+async function loadBlockLogs(client) {
+  blockLogs = {};
+  try {
+    const snap = await getDocs(collection(db, "clients", client.id, "sessions"));
+    snap.docs.forEach((d) => { const v = d.data(); if (v.kind === "block") blockLogs[v.date + "|" + v.block] = { id: d.id, ...v }; });
+  } catch (e) {}
+}
+const logFor = (it, date) => blockLogs[dateKey(date) + "|" + bKey(it)] || null;
+const markOf = (log, step) => { const m = log && (log.marks || []).find((x) => x.t === step); return m ? m.m : ""; };
+function progBtn(it, date) {
+  const steps = stepsOf(it, date), log = logFor(it, date);
+  const n = steps.length, marked = steps.filter((s) => markOf(log, s)).length;
+  let label;
+  if (n) label = marked === n ? "✓" : `${marked}/${n}`;
+  else label = log && (log.note || "").trim() ? "📝" : "Notes";
+  const cls = n && marked === n ? " all" : "";
+  return `<button class="prog${cls}" type="button" data-blk="${esc(it._plan)}|${it._i}|${dateKey(date)}" aria-label="Open ${esc(it.t)}">${label}</button>`;
+}
+function wireBlocks(client, back) {
+  $("page").querySelectorAll("[data-blk]").forEach((b) => (b.onclick = () => {
+    const [plan, i, dk] = b.dataset.blk.split("|");
+    const it = (sched[plan] || [])[+i]; if (!it) return;
+    const [y, m, d] = dk.split("-").map(Number);
+    blockScreen(client, it, new Date(y, m - 1, d), back);
+  }));
+}
+let stepEdit = false;
+async function blockScreen(client, it, date, back) {
+  stopLive();
+  window.scrollTo({ top: 0 });
+  const dk = dateKey(date), id = bDocId(dk, it), ref = doc(db, "clients", client.id, "sessions", id);
+  const steps = stepsOf(it, date), cv = coverOf(it);
+  let log = logFor(it, date) || { marks: [], note: "", who: "" };
+  const nice = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const runsMany = (it.d || []).length > 1;
+  const onlyToday = !!(it.stepsByDay && it.stepsByDay[date.getDay()]);
+  const suggest = !steps.length && /,/.test(pickNote(it, date)) ? pickNote(it, date).replace(/\.$/, "").split(/,\s*(?:and\s+)?/).map((x) => x.trim()).filter(Boolean) : [];
+  // Look back: the last 30 days this block happened
+  const past = [];
+  for (let k = 0; k < 30; k++) { const d0 = new Date(date); d0.setDate(d0.getDate() - k); if (applies(it, d0)) past.push(d0); }
+  const lookRows = steps.map((s) => {
+    let ok = 0, sk = 0; past.forEach((d0) => { const m = markOf(logFor(it, d0), s); if (m === "done") ok++; else if (m === "skip") sk++; });
+    return `<div class="look-row"><span>${esc(s)}</span><span class="small"><b class="ok">✓ ${ok}</b> · <span class="muted">skipped ${sk}</span> · <span class="muted">not marked ${past.length - ok - sk}</span></span></div>`;
+  }).join("");
+  const notes = past.map((d0) => ({ d0, l: logFor(it, d0) })).filter((x) => x.l && (x.l.note || "").trim() && dateKey(x.d0) !== dk).slice(0, 8);
+  $("page").innerHTML = `
+    <div class="card blk-head">
+      <button class="link" id="blk-back" type="button">‹ Back</button>
+      <h2>${esc(blockTitle(it, date))}</h2>
+      <p class="muted">${esc(nice)} · ${timeRange(it) || "Any time"}</p>
+      ${whoChip(it)}
+      ${pickNote(it, date) ? `<p class="small" style="margin-top:10px">${esc(pickNote(it, date))}</p>` : ""}
+    </div>
+    <div class="card">
+      <h2>Steps</h2>
+      ${steps.length ? `<p class="hint">Tap the box: once for ✓ done, again for − skipped, again to clear.</p>
+        ${steps.map((s, k) => { const m = markOf(log, s); return `<button class="stp-row" type="button" data-stp="${k}"><span class="stp ${m}">${m === "done" ? "✓" : m === "skip" ? "−" : ""}</span><span class="stp-t">${esc(s)}</span></button>`; }).join("")}`
+        : `<p class="muted">No steps yet.${me.admin ? " Tap Change steps to add them." : ""}</p>`}
+      ${me.admin ? `<button class="btn small" id="stp-edit" type="button" style="margin-top:12px">✏️ Change steps</button>` : ""}
+      ${me.admin && stepEdit ? `<form id="stp-form" class="edit-form">
+        <label for="stp-list">One step per line</label>
+        <textarea id="stp-list" rows="8">${esc((steps.length ? steps : suggest).join("\n"))}</textarea>
+        ${runsMany ? `<label class="pick" style="margin-top:10px"><input type="checkbox" id="stp-day" ${onlyToday ? "checked" : ""}> Only on ${DAYS[date.getDay()]}s (other days keep their own steps)</label>` : ""}
+        <div class="add-row"><button class="btn" type="button" id="stp-cancel">Cancel</button><button class="btn primary" type="submit">Save steps</button></div>
+        <div id="stp-msg" class="small error" role="status"></div>
+      </form>` : ""}
+    </div>
+    <div class="card">
+      <h2>Notes</h2>
+      <label for="blk-who">Who worked</label><input id="blk-who" value="${esc(log.who || (cv.kind === "gap" && cv.who === "No one yet" ? "" : cv.who))}">
+      <label for="blk-note">What happened</label><textarea id="blk-note" rows="5" placeholder="How it went, what she worked on, anything to remember">${esc(log.note || "")}</textarea>
+      <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button>
+      <div id="blk-msg" class="small" role="status"></div>
+    </div>
+    ${steps.length ? `<div class="card"><h2>Looking back</h2><p class="hint">The last ${past.length} times this happened (30 days).</p>${lookRows}</div>` : ""}
+    ${notes.length ? `<div class="card"><h2>Earlier notes</h2>${notes.map(({ d0, l }) => `<div class="block-row"><div class="block-time">${esc(d0.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</div><div class="block-main">${l.who ? `<b>${esc(l.who)}</b> ` : ""}<span class="small">${esc(l.note)}</span></div></div>`).join("")}</div>` : ""}`;
+  const save = async (extra) => {
+    log = { ...log, ...extra };
+    const data = { kind: "block", block: bKey(it), date: dk, marks: log.marks || [], note: log.note || "", who: log.who || "", by: me.user.email, byName: me.user.displayName || me.user.email, at: Date.now() };
+    await setDoc(ref, data); blockLogs[dk + "|" + bKey(it)] = { id, ...data };
+  };
+  $("blk-back").onclick = () => { stepEdit = false; back(); };
+  $("page").querySelectorAll("[data-stp]").forEach((b) => (b.onclick = async () => {
+    const s = steps[+b.dataset.stp], cur = markOf(log, s), next = cur === "" ? "done" : cur === "done" ? "skip" : "";
+    const marks = (log.marks || []).filter((x) => x.t !== s); if (next) marks.push({ t: s, m: next });
+    const box = b.querySelector(".stp"); box.className = "stp " + next; box.textContent = next === "done" ? "✓" : next === "skip" ? "−" : "";
+    try { await save({ marks }); } catch (e) { box.style.borderColor = "var(--error)"; }
+  }));
+  $("blk-save").onclick = async () => {
+    try { await save({ who: $("blk-who").value.trim(), note: $("blk-note").value.trim() }); $("blk-msg").textContent = "Saved ✓"; $("blk-msg").className = "small ok"; }
+    catch (e) { $("blk-msg").textContent = "Didn't save. Check your connection."; $("blk-msg").className = "small error"; }
+  };
+  if ($("stp-edit")) $("stp-edit").onclick = () => { stepEdit = !stepEdit; blockScreen(client, it, date, back); };
+  if ($("stp-form")) {
+    $("stp-cancel").onclick = () => { stepEdit = false; blockScreen(client, it, date, back); };
+    $("stp-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const list = lines($("stp-list").value), dayOnly = $("stp-day") && $("stp-day").checked;
+      try {
+        const sref = doc(db, "clients", client.id, "schedule", it._plan);
+        const snap = await getDoc(sref); const items = (snap.exists() && snap.data().items) || [];
+        const k = items.findIndex((x) => bKey(x) === bKey(it) && JSON.stringify(x.d) === JSON.stringify(it.d) && JSON.stringify(x.w || null) === JSON.stringify(it.w || null));
+        if (k < 0) throw new Error("not found");
+        const x = { ...items[k] };
+        if (dayOnly) { x.stepsByDay = { ...(x.stepsByDay || {}), [date.getDay()]: list }; }
+        else { x.steps = list; if (x.stepsByDay) { delete x.stepsByDay[date.getDay()]; if (!Object.keys(x.stepsByDay).length) delete x.stepsByDay; } }
+        items[k] = x; await setDoc(sref, { items }, { merge: true });
+        Object.assign(it, { steps: x.steps, stepsByDay: x.stepsByDay }); if (!x.steps) delete it.steps; if (!x.stepsByDay) delete it.stepsByDay;
+        stepEdit = false; blockScreen(client, it, date, back);
+      } catch (err) { $("stp-msg").textContent = "Didn't save. Check your connection."; }
+    };
+  }
 }
 
 // ---------------- Page 2: Staffing ----------------
@@ -500,7 +629,7 @@ function drawStaffing(client) {
   $("page").innerHTML = `
     <div class="card now-card">
       <h2>On right now</h2>
-      ${now.length ? now.map((it) => `<div class="now-row"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}</div>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
+      ${now.length ? now.map((it) => `<div class="now-row"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}${progBtn(it, new Date())}</div>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
     </div>
     <div class="card">
       <h2>Who's working</h2>
@@ -509,7 +638,7 @@ function drawStaffing(client) {
       ${blocks.map((it) => `<div class="block-row${coverOf(it).kind === "gap" ? " is-gap" : ""}">
         <div class="block-time">${timeRange(it) || "Any time"}</div>
         <div class="block-main"><div><b>${esc(blockTitle(it, day))}</b></div>${pickNote(it, day) ? `<div class="muted small">${esc(pickNote(it, day))}</div>` : ""}</div>
-        ${whoChip(it)}</div>`).join("") || `<p class="muted">Nothing scheduled.</p>`}
+        ${whoChip(it)}${progBtn(it, day)}</div>`).join("") || `<p class="muted">Nothing scheduled.</p>`}
     </div>
     <div class="card">
       <h2>Staff</h2>
@@ -524,6 +653,7 @@ function drawStaffing(client) {
   $("page").insertAdjacentHTML("beforeend", hoursCheck() + editBtn("ed-staff", "Edit staff"));
   $("ed-staff").onclick = () => { edStaff = null; staffEditor(client); };
   $("page").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { staffDay = +b.dataset.day; drawStaffing(client); }));
+  wireBlocks(client, () => drawStaffing(client));
 }
 
 // ---------------- Page 3: Schedule ----------------
@@ -613,13 +743,14 @@ function drawSchedule(client) {
         ${items.map((it) => `<div class="block-row${coverOf(it).kind === "gap" ? " is-gap" : ""}"><div class="block-time">${timeRange(it) || "Any time"}</div>
           <div class="block-main"><b>${esc(blockTitle(it, d))}</b>${pickNote(it, d) ? `<div class="muted small">${esc(pickNote(it, d))}</div>` : ""}${planHTML(planOn(it, d))}
           ${(it.tasks || []).length ? `<ul class="tasks">${it.tasks.map((t) => `<li><span class="muted">${fmtHM(t.s)}–${fmtHM(t.e)}</span> ${esc(t.t)}${t.sb ? ` <span class="muted">· ${esc(t.sb)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>
-          ${whoChip(it)}</div>`).join("") || `<p class="muted">Nothing scheduled.</p>`}</div>`; }).join("")}`;
+          ${whoChip(it)}${progBtn(it, d)}</div>`).join("") || `<p class="muted">Nothing scheduled.</p>`}</div>`; }).join("")}`;
   const soon = upcoming.filter((u) => u.date >= dateKey(new Date())).slice(0, 6);
   if (soon.length) $("page").insertAdjacentHTML("afterbegin", `<div class="card"><h2>Coming up</h2>${soon.map((u) => `<div class="block-row"><div class="block-time">${esc(niceDate(u.date))}</div><div class="block-main">${esc(u.t)}</div></div>`).join("")}</div>`);
   $("page").insertAdjacentHTML("afterbegin", editBtn("ed-sched", "Edit schedule"));
   $("ed-sched").onclick = () => { edPlan = schedPlan === "auto" ? null : schedPlan; edItem = null; scheduleEditor(client); };
   $("page").querySelectorAll("[data-wk]").forEach((b) => (b.onclick = () => { schedWeek += +b.dataset.wk; drawSchedule(client); }));
   $("page").querySelectorAll("[data-plan]").forEach((b) => (b.onclick = () => { schedPlan = b.dataset.plan; drawSchedule(client); }));
+  wireBlocks(client, () => drawSchedule(client));
   $("grid-box").ontoggle = (e) => { if (e.target.open !== gridOpen) { gridOpen = e.target.open; drawSchedule(client); } };
 }
 
