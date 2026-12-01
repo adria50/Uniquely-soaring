@@ -167,7 +167,7 @@ function renderHome() {
 function renderClient(client, page) {
   $("client-title").textContent = client.label;
   $("back-home").hidden = !me.admin && me.clients.length === 1;
-  const pages = client.id === "SUP" ? SUP_TABS.map((t) => [t.id, t.name]) : client.id === "EzW" ? PAGES.slice(0, 4).concat([["iep", "IEP"]], PAGES.slice(4)) : PAGES;
+  const pages = client.id === "SUP" ? SUP_TABS.filter((t) => me.admin || t.id === me.supTab).map((t) => [t.id, t.name]) : client.id === "EzW" ? PAGES.slice(0, 4).concat([["iep", "IEP"]], PAGES.slice(4)) : PAGES;
   if (!pages.some(([k]) => k === page)) page = pages[0][0];
   $("page-tabs").innerHTML = pages.map(([k, l]) =>
     `<a href="#/c/${esc(client.id)}/${k}" class="tab" aria-current="${k === page}">${l}</a>`).join("");
