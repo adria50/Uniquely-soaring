@@ -481,6 +481,11 @@ const bKey = (it) => `${it.t}@${it.s || ""}`;
 const bDocId = (date, it) => "b_" + date + "_" + bKey(it).replace(/[^A-Za-z0-9]/g, "").slice(0, 80);
 // Steps that come from Daily Rhythm, used until steps are saved on the block itself
 const DEFAULT_STEPS = {
+  // Aria: from her schedule notes (Tuesday is her food and money day; chores by day)
+  "AW|Personal assistance|2": ["Budget", "Banking", "Bills", "Menu", "Grocery list", "Grocery shopping"],
+  "AW|Personal assistance|1": ["Clean bathroom"],
+  "AW|Personal assistance|3": ["Clean bedroom"],
+  "AW|Personal assistance|5": ["Put away laundry"],
   "EdW|Morning routine": ["Wash his hands", "Make his breakfast", "Clean up after himself", "Eat his breakfast", "Get ready for shower", "Get in the shower", "Brush his teeth", "Check his clothes", "Hygiene"]
 };
 let curClient = "";
@@ -489,7 +494,7 @@ function stepsOf(it, date) {
   if (byDay && byDay.length) return byDay;
   if (it.steps && it.steps.length) return it.steps;
   if (it.tasks && it.tasks.length) return it.tasks.map((t) => t.t);
-  return DEFAULT_STEPS[curClient + "|" + it.t] || [];
+  return DEFAULT_STEPS[curClient + "|" + it.t + "|" + date.getDay()] || DEFAULT_STEPS[curClient + "|" + it.t] || [];
 }
 async function loadBlockLogs(client) {
   blockLogs = {}; curClient = client.id;
