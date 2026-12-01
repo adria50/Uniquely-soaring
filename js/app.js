@@ -77,6 +77,7 @@ async function loadAccess(user) {
     const a = await getDoc(doc(db, "access", (user.email || "").toLowerCase())).catch(() => null);
     const ids = (a && a.exists() && a.data().clients) || [];
     me.supTab = (a && a.exists() && a.data().supTab) || null;
+    me.staffName = (a && a.exists() && a.data().staffName) || null;
     for (const id of ids) {
       const c = await getDoc(doc(db, "clients", id)).catch(() => null);
       me.clients.push({ id, label: shortLabel((c && c.exists() && c.data().label) || "Client: " + id) });
@@ -100,13 +101,15 @@ $("verify-resend").onclick = async () => {
 async function drawAccess() {
   const list = $("access-list");
   let rows = [];
-  try { rows = (await getDocs(collection(db, "access"))).docs.map((d) => ({ email: d.id, clients: d.data().clients || [], supTab: d.data().supTab || null })); }
+  try { rows = (await getDocs(collection(db, "access"))).docs.map((d) => ({ email: d.id, clients: d.data().clients || [], supTab: d.data().supTab || null, staffName: d.data().staffName || null })); }
   catch (e) { list.innerHTML = `<p class="error small">Couldn't load the access list.</p>`; return; }
   const label = (id) => (me.clients.find((c) => c.id === id) || { label: id }).label.replace(/^Client:\s*/, "");
-  list.innerHTML = rows.length ? rows.map((r) => `<div class="access-row"><div><b>${esc(r.email)}</b><div class="muted small">${esc(r.clients.map(label).join(", ") || "Nothing")}${r.supTab ? " · edits " + esc((SUP_TABS.find((t) => t.id === r.supTab) || {}).name || r.supTab) : ""}</div></div><button class="link del" data-rm="${esc(r.email)}">Remove</button></div>`).join("")
+  list.innerHTML = rows.length ? rows.map((r) => `<div class="access-row"><div><b>${esc(r.email)}</b><div class="muted small">${esc(r.clients.map(label).join(", ") || "Nothing")}${r.supTab ? " · edits " + esc((SUP_TABS.find((t) => t.id === r.supTab) || {}).name || r.supTab) : ""}${r.staffName ? " · staff: " + esc(r.staffName) : ""}</div></div><button class="link del" data-rm="${esc(r.email)}">Remove</button></div>`).join("")
     : `<p class="muted small">Only you, so far.</p>`;
   $("access-picks").innerHTML = me.clients.map((c) => `<label class="pick"><input type="checkbox" value="${esc(c.id)}"> ${esc(c.label.replace(/^Client:\s*/, ""))}</label>`).join("")
-    + `<label for="access-tab">Their supervisor tab (the one they can change)</label><select id="access-tab"><option value="">None</option>${SUP_TABS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`;
+    + `<label for="access-tab">If they're a supervisor: their tab</label><select id="access-tab"><option value="">None</option>${SUP_TABS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`
+    + `<label for="access-staff">If they're direct staff: their name as it shows on the schedule (like Jay)</label><input id="access-staff" placeholder="Leave blank for supervisors" autocomplete="off">
+      <p class="hint">Direct staff only see their own shifts, where they mark ＋ or － and add notes.</p>`;
   list.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
     if (!confirm(`Remove ${b.dataset.rm}? They won't be able to see anything.`)) return;
     await deleteDoc(doc(db, "access", b.dataset.rm)); drawAccess();
@@ -120,9 +123,11 @@ $("access-form").onsubmit = async (e) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = "That email doesn't look right."; msg.className = "small error"; return; }
   if (!clients.length) { msg.textContent = "Check at least one client."; msg.className = "small error"; return; }
   try {
-    const supTab = $("access-tab").value || null;
+    const staffName = $("access-staff").value.trim() || null;
+    const supTab = staffName ? null : $("access-tab").value || null;
     if (supTab && !clients.includes("SUP")) clients.push("SUP");
-    await setDoc(doc(db, "access", email), { clients, supTab, updatedAt: serverTimestamp() });
+    const list = staffName ? clients.filter((c) => c !== "SUP") : clients;
+    await setDoc(doc(db, "access", email), { clients: list, supTab, staffName, updatedAt: serverTimestamp() });
     msg.textContent = `Done. ${email} can sign in at uniquelysoaring.com now.`; msg.className = "small ok";
     $("access-email").value = ""; drawAccess();
   } catch (err) { msg.textContent = "Didn't save. Try again."; msg.className = "small error"; }
@@ -142,6 +147,7 @@ const stopLive = () => { if (unsub) { unsub(); unsub = null; } };
 function route() {
   stopLive();
   if (!me.user) return;
+  if (me.staffName && !me.admin) return renderStaffHome();
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
@@ -545,116 +551,80 @@ function wireBlocks(client, back) {
     const [plan, i, dk] = b.dataset.blk.split("|");
     const it = (sched[plan] || [])[+i]; if (!it) return;
     const [y, m, d] = dk.split("-").map(Number);
-    blockScreen(client, it, new Date(y, m - 1, d), back, b.dataset.ro === "1");
+    blockScreen(client, it, new Date(y, m - 1, d), back, b.dataset.mode || "plan");
   }));
 }
 let stepEdit = false;
-// Steps = the block's locked steps (every day) + what was added today from the skill list.
-// 🔒 keeps a step in this block every day. 🔓 means today only.
-async function blockScreen(client, it, date, back, ro = false) {
+const PSHORT = { ind: "I", ges: "G", ver: "V", mod: "M", pp: "PP", fp: "FP" };
+const targetOf = (it, step) => (it.stepPrompts && it.stepPrompts[step]) || "";
+// Three ways to open a block:
+//  "plan" = supervisor (Schedule): build the steps from the skill list and set the prompt for each. No checking off.
+//  "log"  = staff (their shift): see the steps with the set prompt in bold, mark + or −, pick the prompt they used, add notes.
+//  "ro"   = view only (On right now): what staff logged so far today.
+async function blockScreen(client, it, date, back, mode = "plan") {
   stopLive();
   window.scrollTo({ top: 0 });
   const dk = dateKey(date), day = date.getDay(), id = bDocId(dk, it), ref = doc(db, "clients", client.id, "sessions", id);
   let skillGroups = [];
   try { const g = await getDoc(doc(db, "clients", client.id, "info", "goals")); skillGroups = (g.exists() && g.data().groups) || []; } catch (e) {}
-  const allSkills = skillGroups.flatMap((g, gi) => (g.items || []).map((x, xi) => ({ ...x, g: g.g, gi, xi })));
+  let allSkills = skillGroups.flatMap((g, gi) => (g.items || []).map((x, xi) => ({ ...x, g: g.g, gi, xi })));
   const tasksOf = (x) => ((DEFAULT_TASKS[client.id + "|" + x.t] || []).concat(x.tasks || [])).filter((t, i, a) => a.indexOf(t) === i);
   const catOf = (step) => { const x = allSkills.find((k) => k.t === step || tasksOf(k).includes(step)); return x ? x.t : ""; };
   let openSkill = null;
-  const skillText = (sid) => (allSkills.find((x) => x.id === sid) || {}).t;
-  const cv = coverOf(it), nice = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  let log = logFor(it, date) || { marks: [], skills: [], extra: [], note: "", who: "" };
-  const past = [];
-  for (let k = 0; k < 30; k++) { const d0 = new Date(date); d0.setDate(d0.getDate() - k); if (applies(it, d0)) past.push(d0); }
-  const notes = past.map((d0) => ({ d0, l: logFor(it, d0) })).filter((x) => x.l && (x.l.note || "").trim() && dateKey(x.d0) !== dk).slice(0, 8);
-  const locked = () => stepsOf(it, date);
-  const todayOnly = () => { const L = locked(); return [...(log.extra || []), ...(log.skills || []).map(skillText)].filter((t, i, a) => t && !L.includes(t) && a.indexOf(t) === i); };
-  const allSteps = () => locked().concat(todayOnly());
+  const cv = coverOf(it), nice = date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  let log = logFor(it, date) || { marks: [], note: "", who: "" };
   const save = async (extra) => {
     log = { ...log, ...extra };
-    const data = { kind: "block", block: bKey(it), date: dk, marks: log.marks || [], skills: log.skills || [], extra: log.extra || [], today: todayOnly(), note: log.note || "", who: log.who || "", by: me.user.email, byName: me.user.displayName || me.user.email, at: Date.now() };
+    const data = { kind: "block", block: bKey(it), date: dk, marks: log.marks || [], today: [], note: log.note || "", who: log.who || "", by: me.user.email, byName: me.user.displayName || me.user.email, at: Date.now() };
     await setDoc(ref, data); blockLogs[dk + "|" + bKey(it)] = { id, ...data };
   };
-  // Save the block's every-day steps (on this weekday only if that's where they came from)
-  const saveLocked = async (list) => {
+  // Save the plan on the block: its steps (this weekday only if that's where they came from) and their prompts
+  const savePlan = async (list, prompts) => {
     const sref = doc(db, "clients", client.id, "schedule", it._plan);
     const snap = await getDoc(sref); const items = (snap.exists() && snap.data().items) || [];
     const k = items.findIndex((x) => bKey(x) === bKey(it) && JSON.stringify(x.d) === JSON.stringify(it.d) && JSON.stringify(x.w || null) === JSON.stringify(it.w || null));
     if (k < 0) throw new Error("not found");
     const byDay = !!(it.stepsByDay && it.stepsByDay[day]) || (!(it.steps && it.steps.length) && !!DEFAULT_STEPS[client.id + "|" + it.t + "|" + day]);
     const x = { ...items[k] };
-    if (byDay) x.stepsByDay = { ...(x.stepsByDay || {}), [day]: list }; else x.steps = list;
+    if (list) { if (byDay) x.stepsByDay = { ...(x.stepsByDay || {}), [day]: list }; else x.steps = list; }
+    if (prompts) x.stepPrompts = prompts;
     items[k] = x; await setDoc(sref, { items }, { merge: true });
-    if (byDay) it.stepsByDay = x.stepsByDay; else it.steps = list;
+    if (list) { if (byDay) it.stepsByDay = x.stepsByDay; else it.steps = list; }
+    if (prompts) it.stepPrompts = prompts;
   };
   const say = (t, ok) => { const m = $("stp-msg"); if (m) { m.textContent = t; m.className = "small " + (ok ? "ok" : "error"); } };
-  function draw() {
-    const L = locked(), T = todayOnly(), S = L.concat(T), names = new Set(S);
-    const stepRow = (s, isLocked) => { const m = markOf(log, s), k = S.indexOf(s);
-      const pr = promptOf(log, s), cat = catOf(s);
-      return `<div class="stp-line"><button class="stp-row" type="button" data-stp="${k}"><span class="stp ${m}">${m === "done" ? "✓" : m === "skip" ? "−" : ""}</span><span class="stp-t">${esc(s)}${cat && cat !== s ? `<small class="stp-cat">${esc(cat)}</small>` : ""}</span></button>
-        <select class="pr-pick${pr ? " set" : ""}" data-pr="${k}" aria-label="Prompt level for ${esc(s)}"><option value="">Prompt</option>${PROMPTS.map(([v, l]) => `<option value="${v}"${pr === v ? " selected" : ""}>${l}</option>`).join("")}</select>
-        <button class="lock${isLocked ? " on" : ""}" type="button" data-lock="${k}" aria-label="${isLocked ? "Unlock (today only)" : "Lock (every day)"}">${isLocked ? "🔒" : "🔓"}</button>
-        ${isLocked ? "" : `<button class="link del" type="button" data-rm="${k}" aria-label="Take off">✕</button>`}</div>`; };
-    $("page").innerHTML = `
-    <div class="card blk-head">
-      <button class="link" id="blk-back" type="button">‹ Back</button>
-      <h2>${esc(blockTitle(it, date))}</h2>
-      <p class="muted">${esc(nice)} · ${timeRange(it) || "Any time"}</p>
-      ${whoChip(it)}
-      ${pickNote(it, date) ? `<p class="small" style="margin-top:10px">${esc(pickNote(it, date))}</p>` : ""}
-      <button class="btn small" id="blk-change" type="button" style="margin-top:12px">✏️ Change time, days or who's working</button>
-    </div>
+  const head = `<div class="blk-bar"><button class="link" id="blk-back" type="button">‹ Back</button><div><b>${esc(blockTitle(it, date))}</b> <span class="muted small">${esc(nice)} · ${timeRange(it) || "any time"}${cv.who && cv.kind !== "program" ? " · " + esc(cv.who) : ""}</span></div></div>`;
+
+  function drawPlan() {
+    const S = stepsOf(it, date), names = new Set(S);
+    $("page").innerHTML = head + `
     <div class="card">
       <h2>Steps</h2>
-      ${S.length ? `<p class="hint">Tap the box: once for ✓ done, again for − skipped, again to clear. 🔒 = every day · 🔓 = today only (tap to lock it in).</p>
-        ${L.map((s) => stepRow(s, true)).join("")}${T.map((s) => stepRow(s, false)).join("")}`
-        : `<p class="muted">No steps yet. Add skills from the list below.</p>`}
-      ${me.admin ? `<button class="btn small" id="stp-edit" type="button" style="margin-top:12px">✏️ Change every-day steps</button>` : ""}
-      ${me.admin && stepEdit ? `<form id="stp-form" class="edit-form">
-        <label for="stp-list">Every-day steps, one per line</label>
-        <textarea id="stp-list" rows="8">${esc(L.join("\n"))}</textarea>
-        <div class="add-row"><button class="btn" type="button" id="stp-cancel">Cancel</button><button class="btn primary" type="submit">Save steps</button></div>
-      </form>` : ""}
+      ${S.length ? `<p class="hint">Set the prompt staff should use for each step. Staff see it in bold.</p>
+        ${S.map((s, k) => { const cat = catOf(s), tp = targetOf(it, s);
+          return `<div class="stp-line"><div class="stp-t">${esc(s)}${cat && cat !== s ? `<small class="stp-cat">${esc(cat)}</small>` : ""}</div>
+          <select class="pr-pick${tp ? " set" : ""}" data-tp="${k}" aria-label="Prompt for ${esc(s)}"><option value="">Set prompt</option>${PROMPTS.map(([v, l]) => `<option value="${v}"${tp === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+          <button class="link del" type="button" data-rm="${k}" aria-label="Take off ${esc(s)}">✕</button></div>`; }).join("")}`
+        : `<p class="muted">No steps yet. Add them from the skill list below.</p>`}
       <div id="stp-msg" class="small" role="status"></div>
     </div>
     <div class="card">
-      <h2>Notes</h2>
-      <label for="blk-who">Who worked</label><input id="blk-who" value="${esc(log.who || (cv.kind === "gap" && cv.who === "No one yet" ? "" : cv.who))}">
-      <label for="blk-note">What happened</label><textarea id="blk-note" rows="5" placeholder="How it went, what was worked on, anything to remember">${esc(log.note || "")}</textarea>
-      <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button>
-      <div id="blk-msg" class="small" role="status"></div>
-    </div>
-    <div class="card">
       <h2>Skill list</h2>
-      <p class="hint">Tap a skill to see its tasks. Tap + Add and the task moves up to Steps. Did something new? Type it in and tap + Add.</p>
-      ${skillGroups.length ? skillGroups.map((g) => { 
-        return `<details class="skill-grp"${skillGroups.length === 1 ? " open" : ""}><summary>${esc(g.g)}</summary>
+      <p class="hint">Tap a skill, then + Add the task for this block. Not listed? Type it in.</p>
+      ${skillGroups.length ? skillGroups.map((g) => `<details class="skill-grp"${skillGroups.length === 1 ? " open" : ""}><summary>${esc(g.g)}</summary>
         ${(g.items || []).map((x) => { const sk = allSkills.find((a) => a.id === x.id) || x, ts = tasksOf(sk), isOpen = openSkill === x.id;
           return `<div class="skill-item"><button class="skill-head" type="button" data-skopen="${esc(x.id)}"><span>${esc(x.t)}</span><span class="muted small">${ts.length ? ts.length + " " : ""}${isOpen ? "▴" : "▾"}</span></button>
           ${isOpen ? `<div class="skill-tasks">${ts.map((t) => `<div class="skill-row"><span>${esc(t)}</span>${names.has(t) ? `<span class="small ok">In steps ✓</span>` : `<button class="btn small" type="button" data-tadd="${esc(t)}">+ Add</button>`}</div>`).join("")}
-            <form class="add-row" data-tnew="${esc(x.id)}"><input placeholder="What did they do? (like: Brushed teeth)" aria-label="New task under ${esc(x.t)}"><button class="btn small" type="submit">+ Add</button></form></div>` : ""}</div>`; }).join("")}</details>`; }).join("")
+            <form class="add-row" data-tnew="${esc(x.id)}"><input placeholder="Task (like: Brush teeth)" aria-label="New task under ${esc(x.t)}"><button class="btn small" type="submit">+ Add</button></form></div>` : ""}</div>`; }).join("")}</details>`).join("")
         : `<p class="muted">No skill list yet.</p>`}
     </div>
-    ${notes.length ? `<div class="card"><h2>Earlier notes</h2>${notes.map(({ d0, l }) => `<div class="block-row"><div class="block-time">${esc(d0.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</div><div class="block-main">${l.who ? `<b>${esc(l.who)}</b> ` : ""}<span class="small">${esc(l.note)}</span></div></div>`).join("")}</div>` : ""}`;
-    $("blk-back").onclick = () => { stepEdit = false; back(); };
-    $("blk-change").onclick = () => { stepEdit = false; edPlan = it._plan; edItem = it._i; scheduleEditor(client); window.scrollTo({ top: 0 }); };
-    // keep open skill groups open after a redraw
-    const redraw = () => { const o = [...document.querySelectorAll(".skill-grp")].map((d) => d.open); const y = window.scrollY; draw(); [...document.querySelectorAll(".skill-grp")].forEach((d, k) => { if (o[k]) d.open = true; }); window.scrollTo({ top: y }); };
-    $("page").querySelectorAll("[data-stp]").forEach((b) => (b.onclick = async () => {
-      const s = S[+b.dataset.stp], cur = markOf(log, s), next = cur === "" ? "done" : cur === "done" ? "skip" : "";
-      const prev = (log.marks || []).find((x) => x.t === s), marks = (log.marks || []).filter((x) => x.t !== s);
-      if (next) marks.push({ t: s, m: next, ...(next === "done" && prev && prev.p ? { p: prev.p } : {}) });
-      const box = b.querySelector(".stp"); box.className = "stp " + next; box.textContent = next === "done" ? "✓" : next === "skip" ? "−" : "";
-      try { await save({ marks }); } catch (e) { box.style.borderColor = "var(--error)"; }
-    }));
-    $("page").querySelectorAll("[data-skon]").forEach((b) => (b.onclick = async () => {
-      const sid = b.dataset.skon; b.disabled = true;
-      try { await save({ skills: (log.skills || []).filter((x) => x !== sid).concat([sid]) }); redraw(); } catch (e) { b.disabled = false; }
-    }));
+    <button class="btn" id="blk-change" type="button">✏️ Change time, days or who's working</button>`;
+    const redraw = () => { const o = [...document.querySelectorAll(".skill-grp")].map((d) => d.open); const y = window.scrollY; drawPlan(); [...document.querySelectorAll(".skill-grp")].forEach((d, k) => { if (o[k]) d.open = true; }); window.scrollTo({ top: y }); };
+    $("blk-back").onclick = back;
+    $("blk-change").onclick = () => { edPlan = it._plan; edItem = it._i; edReturn = () => blockScreen(client, (sched[it._plan] || [])[it._i] || it, date, back, "plan"); scheduleEditor(client); window.scrollTo({ top: 0 }); };
     $("page").querySelectorAll("[data-skopen]").forEach((b) => (b.onclick = () => { openSkill = openSkill === b.dataset.skopen ? null : b.dataset.skopen; redraw(); }));
-    const addToday = async (t) => { await save({ extra: (log.extra || []).filter((x) => x !== t).concat([t]) }); redraw(); };
-    $("page").querySelectorAll("[data-tadd]").forEach((b) => (b.onclick = async () => { b.disabled = true; try { await addToday(b.dataset.tadd); } catch (e) { b.disabled = false; } }));
+    const addStep = async (t) => { await savePlan(S.filter((x) => x !== t).concat([t])); redraw(); };
+    $("page").querySelectorAll("[data-tadd]").forEach((b) => (b.onclick = async () => { b.disabled = true; try { await addStep(b.dataset.tadd); } catch (e) { b.disabled = false; say("Didn't save. Check your connection."); } }));
     $("page").querySelectorAll("[data-tnew]").forEach((f) => (f.onsubmit = async (e) => {
       e.preventDefault(); const t = f.querySelector("input").value.trim(); if (!t) return;
       const sk = allSkills.find((a) => a.id === f.dataset.tnew); if (!sk) return;
@@ -662,49 +632,91 @@ async function blockScreen(client, it, date, back, ro = false) {
         if (!tasksOf(sk).includes(t)) {
           const gref = doc(db, "clients", client.id, "info", "goals"), gs = await getDoc(gref), gd = gs.exists() ? gs.data() : { groups: [] };
           const item = gd.groups[sk.gi] && gd.groups[sk.gi].items[sk.xi];
-          if (item && item.id === sk.id) { item.tasks = (item.tasks || []).concat([t]); await setDoc(gref, gd); sk.tasks = item.tasks; skillGroups = gd.groups; }
+          if (item && item.id === sk.id) { item.tasks = (item.tasks || []).concat([t]); await setDoc(gref, gd); skillGroups = gd.groups; allSkills = skillGroups.flatMap((g, gi) => (g.items || []).map((x, xi) => ({ ...x, g: g.g, gi, xi }))); }
         }
-        await addToday(t);
+        await addStep(t);
       } catch (err) { say("Didn't save. Check your connection."); }
     }));
-    $("page").querySelectorAll("[data-pr]").forEach((sel) => (sel.onchange = async () => {
-      const s = S[+sel.dataset.pr], p = sel.value, old = (log.marks || []).find((x) => x.t === s);
-      const marks = (log.marks || []).filter((x) => x.t !== s);
-      if (p || (old && old.m)) marks.push({ t: s, m: (old && old.m) || "done", ...(p ? { p } : {}) });
-      try { await save({ marks }); redraw(); } catch (e) { sel.style.borderColor = "var(--error)"; }
+    $("page").querySelectorAll("[data-tp]").forEach((sel) => (sel.onchange = async () => {
+      const s = S[+sel.dataset.tp], p = { ...(it.stepPrompts || {}) }; if (sel.value) p[s] = sel.value; else delete p[s];
+      try { await savePlan(null, p); redraw(); } catch (e) { say("Didn't save. Check your connection."); }
     }));
     $("page").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
-      const s = S[+b.dataset.rm];
-      try { await save({ skills: (log.skills || []).filter((x) => skillText(x) !== s), extra: (log.extra || []).filter((x) => x !== s), marks: (log.marks || []).filter((x) => x.t !== s) }); redraw(); } catch (e) {}
+      const s = S[+b.dataset.rm]; if (!confirm(`Take "${s}" off this block?`)) return;
+      try { await savePlan(S.filter((x) => x !== s)); redraw(); } catch (e) { say("Didn't save. Check your connection."); }
     }));
-    $("page").querySelectorAll("[data-lock]").forEach((b) => (b.onclick = async () => {
-      const s = S[+b.dataset.lock], isLocked = L.includes(s); b.disabled = true;
-      try {
-        if (isLocked) { await saveLocked(L.filter((x) => x !== s)); await save({ extra: (log.extra || []).filter((x) => x !== s).concat([s]) }); }
-        else { await saveLocked(L.concat([s])); await save({ skills: (log.skills || []).filter((x) => skillText(x) !== s), extra: (log.extra || []).filter((x) => x !== s) }); }
-        redraw();
-      } catch (e) { b.disabled = false; say("Didn't save. Check your connection."); }
+  }
+
+  function drawLog() {
+    const S = stepsOf(it, date), ro = mode === "ro";
+    $("page").innerHTML = (ro ? `<p class="hint ro-note">View only. This is what staff have logged so far.</p>` : "") + head + `
+    <div class="card">
+      <h2>Steps</h2>
+      ${S.length ? `<p class="hint">${ro ? "" : "Tap ＋ if they did it, － if they didn't. Then pick the prompt you used. The prompt to use is in bold."}</p>
+        ${S.map((s, k) => { const m = markOf(log, s), pr = promptOf(log, s), tp = targetOf(it, s), cat = catOf(s);
+          return `<div class="log-line"><div class="stp-t">${esc(s)}${tp ? ` <b class="tp">${esc(pName(tp))}</b>` : ""}${cat && cat !== s ? `<small class="stp-cat">${esc(cat)}</small>` : ""}</div>
+          <div class="log-ctl"><button class="pm plus${m === "done" ? " on" : ""}" type="button" data-pm="${k}|done" ${ro ? "disabled" : ""}>＋</button><button class="pm minus${m === "skip" ? " on" : ""}" type="button" data-pm="${k}|skip" ${ro ? "disabled" : ""}>－</button>
+          <select class="pr-pick${pr ? " set" : ""}" data-pr="${k}" aria-label="Prompt used for ${esc(s)}" ${ro ? "disabled" : ""}><option value="">Prompt used</option>${PROMPTS.map(([v, l]) => `<option value="${v}"${pr === v ? " selected" : ""}>${l}${v === tp ? " ★" : ""}</option>`).join("")}</select></div></div>`; }).join("")}`
+        : `<p class="muted">No steps set for this block yet.</p>`}
+    </div>
+    <div class="card">
+      <h2>Notes</h2>
+      ${ro ? `<p>${log.note ? esc(log.note) : `<span class="muted">No notes yet.</span>`}</p>${log.who ? `<p class="muted small">From ${esc(log.who)}</p>` : ""}`
+        : `<textarea id="blk-note" rows="5" placeholder="How it went, anything the supervisor should know">${esc(log.note || "")}</textarea>
+      <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button><div id="blk-msg" class="small" role="status"></div>`}
+    </div>`;
+    $("blk-back").onclick = back;
+    if (ro) return;
+    const who = me.staffName || me.user.displayName || me.user.email;
+    $("page").querySelectorAll("[data-pm]").forEach((b) => (b.onclick = async () => {
+      const [k, v] = b.dataset.pm.split("|"), s = S[+k], prev = (log.marks || []).find((x) => x.t === s);
+      const marks = (log.marks || []).filter((x) => x.t !== s), next = prev && prev.m === v ? "" : v;
+      if (next || (prev && prev.p)) marks.push({ t: s, m: next, ...(prev && prev.p ? { p: prev.p } : {}) });
+      try { await save({ marks, who }); drawLog(); } catch (e) { b.style.borderColor = "var(--error)"; }
+    }));
+    $("page").querySelectorAll("[data-pr]").forEach((sel) => (sel.onchange = async () => {
+      const s = S[+sel.dataset.pr], prev = (log.marks || []).find((x) => x.t === s), marks = (log.marks || []).filter((x) => x.t !== s);
+      marks.push({ t: s, m: (prev && prev.m) || "", ...(sel.value ? { p: sel.value } : {}) });
+      try { await save({ marks, who }); drawLog(); } catch (e) { sel.style.borderColor = "var(--error)"; }
     }));
     $("blk-save").onclick = async () => {
-      try { await save({ who: $("blk-who").value.trim(), note: $("blk-note").value.trim() }); $("blk-msg").textContent = "Saved ✓"; $("blk-msg").className = "small ok"; }
+      try { await save({ who, note: $("blk-note").value.trim() }); $("blk-msg").textContent = "Saved ✓"; $("blk-msg").className = "small ok"; }
       catch (e) { $("blk-msg").textContent = "Didn't save. Check your connection."; $("blk-msg").className = "small error"; }
     };
-    if ($("stp-edit")) $("stp-edit").onclick = () => { stepEdit = !stepEdit; redraw(); };
-    if ($("stp-form")) {
-      $("stp-cancel").onclick = () => { stepEdit = false; redraw(); };
-      $("stp-form").onsubmit = async (e) => { e.preventDefault();
-        try { await saveLocked(lines($("stp-list").value)); stepEdit = false; redraw(); } catch (err) { say("Didn't save. Check your connection."); } };
+  }
+  if (mode === "plan") drawPlan(); else drawLog();
+}
+
+// ---------------- Direct staff: my shifts ----------------
+let shDay = 0;
+async function renderStaffHome() {
+  show("client"); $("client-title").textContent = "My shifts"; $("back-home").hidden = true; $("page-tabs").innerHTML = "";
+  $("page").innerHTML = `<p class="muted">Loading…</p>`;
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + shDay);
+  const mine = (who) => { if (!who) return false; if (isStaff({ name: me.staffName }, who)) return true; return sched.staff.some((r) => isStaff(r, me.staffName) && isStaff(r, who)); };
+  const out = [];
+  try {
+    for (const c of me.clients.filter((x) => x.id !== "SUP")) {
+      await loadSchedule(c);
+      blocksFor(d).filter((it) => coverOf(it).kind !== "gap" && mine(coverOf(it).who)).forEach((it) => {
+        const st = stepsOf(it, d), lg = logFor(it, d);
+        out.push({ c, plan: it._plan, i: it._i, it, n: st.length, done: st.filter((x) => markOf(lg, x)).length });
+      });
     }
-  }
-  draw();
-  if (ro) lockDown();
-  function lockDown() {
-    $("page").insertAdjacentHTML("afterbegin", `<p class="hint ro-note">View only. This shows what's happening right now.</p>`);
-    $("page").querySelectorAll("button, select, input, textarea").forEach((el) => { if (el.id !== "blk-back") el.disabled = true; });
-    ["stp-edit", "blk-save", "blk-change"].forEach((x) => $(x) && $(x).remove());
-    $("page").querySelectorAll(".lock, .link.del").forEach((el) => el.remove());
-    const sk = [...$("page").querySelectorAll(".card h2")].find((h) => h.textContent === "Skill list"); if (sk) sk.closest(".card").remove();
-  }
+  } catch (e) { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load your shifts. Check your connection.</p></div>`; return; }
+  const dayBtns = Array.from({ length: 7 }, (_, k) => { const x = new Date(); x.setDate(x.getDate() - k);
+    return `<button class="day" aria-pressed="${-k === shDay}" data-shd="${-k}">${k === 0 ? "Today" : k === 1 ? "Yesterday" : DAYS[x.getDay()].slice(0, 3)}</button>`; }).join("");
+  $("page").innerHTML = `<div class="card"><h2>Hi ${esc(me.staffName)}</h2><div class="days">${dayBtns}</div>
+    <p class="hint">${esc(d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}. Tap a shift to open its steps.</p>
+    ${out.map((x, k) => `<button type="button" class="block-row tap-row" data-mine="${k}"><div class="block-time">${timeRange(x.it) || "Any time"}</div>
+      <div class="block-main"><b>${esc(x.it.t)}</b><div class="muted small">${esc(shortLabel(x.c.label))}${x.n ? ` · ${x.done} of ${x.n} steps marked` : ""}</div></div>${x.n && x.done === x.n ? `<span class="who staff">Done ✓</span>` : ""}<span class="chev">›</span></button>`).join("") || `<p class="muted">No shifts this day.</p>`}
+    </div><button class="btn" id="sh-out" type="button">Sign out</button>`;
+  $("page").querySelectorAll("[data-shd]").forEach((b) => (b.onclick = () => { shDay = +b.dataset.shd; renderStaffHome(); }));
+  $("page").querySelectorAll("[data-mine]").forEach((b) => (b.onclick = async () => {
+    const x = out[+b.dataset.mine]; await loadSchedule(x.c);
+    blockScreen(x.c, (sched[x.plan] || [])[x.i] || x.it, d, () => renderStaffHome(), "log");
+  }));
+  $("sh-out").onclick = () => signOut(auth);
 }
 
 // ---------------- Page 2: Staffing ----------------
@@ -736,7 +748,7 @@ function drawStaffing(client) {
   $("page").innerHTML = `
     <div class="card now-card">
       <h2>On right now</h2>
-      ${now.length ? now.map((it) => `<div class="now-row"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}${progBtn(it, new Date()).replace("data-blk=", me.admin ? "data-blk=" : "data-ro=\"1\" data-blk=")}</div>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
+      ${now.length ? now.map((it) => `<button type="button" class="now-row tap-row" data-mode="ro" data-blk="${esc(it._plan)}|${it._i}|${dateKey(new Date())}"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}<span class="chev">›</span></button>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
     </div>
     <div class="card">
       <h2>Who's working</h2>
@@ -744,10 +756,12 @@ function drawStaffing(client) {
       <p class="hint">${DAYS[day.getDay()]}, ${day.toLocaleDateString(undefined, { month: "long", day: "numeric" })} · ${plan === "sdp" ? "SDP plan" : "Current schedule"}${sw ? (plan === "sdp" ? ` (since ${swNice})` : ` (SDP plan starts ${swNice})`) : ""}</p>
       ${whoList(blocks, client.id)}
     </div>
+    <div class="card" id="staff-week">${staffWeekHTML(client.id)}</div>
     <div class="card">
       <h2>Staff</h2>
+      <p class="hint">Tap a name to see their shifts in the week above.</p>
       ${sched.staff.map((s) => `<div class="staff-row">
-        <div><button class="link staff-open" type="button" data-sopen="${esc(s.id)}"><b>${esc(s.name)}</b> ›</button>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
+        <div><button class="link staff-open${staffHi === s.id ? " hi" : ""}" type="button" data-sopen="${esc(s.id)}"><b>${esc(s.name)}</b></button>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
         ${s.contact ? `<div class="small"><a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></div>` : ""}</div>
         <div class="staff-hours">${(shiftsOf(s, planFor(day)).map((it) => `<div class="small">${esc(shiftText(it))}</div>`).join("")) || `<div class="small muted">No shifts yet.</div>`}
         ${s.target ? `<div class="small"><span class="muted">Goal:</span> ${esc(s.target)}</div>` : ""}
@@ -758,7 +772,9 @@ function drawStaffing(client) {
   $("ed-staff").onclick = () => { edStaff = null; staffEditor(client); };
   $("page").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { staffDay = +b.dataset.day; drawStaffing(client); }));
   wireBlocks(client, () => drawStaffing(client));
-  $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { staffWk = 0; staffScreen(client, sched.staff.find((x) => x.id === b.dataset.sopen)); }));
+  $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { staffHi = staffHi === b.dataset.sopen ? null : b.dataset.sopen; drawStaffing(client); if (staffHi) $("staff-week").scrollIntoView({ behavior: "smooth" }); }));
+  $("page").querySelectorAll("[data-swk]").forEach((b) => (b.onclick = () => { staffWk += +b.dataset.swk; drawStaffing(client); $("staff-week").scrollIntoView(); }));
+  $("page").querySelectorAll("[data-shift]").forEach((b) => (b.onclick = () => { const [pl, i] = b.dataset.shift.split("|"); edPlan = pl; edItem = +i; edReturn = () => drawStaffing(client); scheduleEditor(client); window.scrollTo({ top: 0 }); }));
 }
 
 // ---------------- Page 3: Schedule ----------------
@@ -889,10 +905,11 @@ function drawSchedule(client) {
     </div>
     ${days.map((d) => { const items = itemsOn(d);
       return `<div class="card day-card${dateKey(d) === today ? " is-today" : ""}"><h2>${DAYS[d.getDay()]} <span class="muted small">${fmt(d)}${dateKey(d) === today ? " · today" : ""}</span></h2>
-        ${items.map((it) => `<div class="block-row${coverOf(it).kind === "gap" ? " is-gap" : ""}"><div class="block-time">${timeRange(it) || "Any time"}</div>
+        ${items.map((it) => `<button type="button" class="block-row tap-row${coverOf(it).kind === "gap" ? " is-gap" : ""}" data-blk="${esc(it._plan)}|${it._i}|${dateKey(d)}"><div class="block-time">${timeRange(it) || "Any time"}</div>
           <div class="block-main"><b>${esc(blockTitle(it, d))}</b>${pickNote(it, d) ? `<div class="muted small">${esc(pickNote(it, d))}</div>` : ""}${planHTML(planOn(it, d))}
-          ${(it.tasks || []).length ? `<ul class="tasks">${it.tasks.map((t) => `<li><span class="muted">${fmtHM(t.s)}–${fmtHM(t.e)}</span> ${esc(t.t)}${t.sb ? ` <span class="muted">· ${esc(t.sb)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>
-          ${whoChip(it)}${progBtn(it, d)}</div>`).join("") || `<p class="muted">Nothing scheduled.</p>`}</div>`; }).join("")}`;
+          ${(it.tasks || []).length ? `<ul class="tasks">${it.tasks.map((t) => `<li><span class="muted">${fmtHM(t.s)}–${fmtHM(t.e)}</span> ${esc(t.t)}${t.sb ? ` <span class="muted">· ${esc(t.sb)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+          ${stepsOf(it, d).length ? `<div class="muted small">${stepsOf(it, d).length} step${stepsOf(it, d).length > 1 ? "s" : ""}</div>` : ""}</div>
+          ${whoChip(it)}<span class="chev">›</span></button>`).join("") || `<p class="muted">Nothing scheduled.</p>`}</div>`; }).join("")}`;
   const soon = upcoming.filter((u) => u.date >= dateKey(new Date())).slice(0, 6);
   if (soon.length) $("page").insertAdjacentHTML("afterbegin", `<div class="card"><h2>Coming up</h2>${soon.map((u) => `<div class="block-row"><div class="block-time">${esc(niceDate(u.date))}</div><div class="block-main">${esc(u.t)}</div></div>`).join("")}</div>`);
   $("page").insertAdjacentHTML("afterbegin", editBtn("ed-sched", "Edit schedule"));
@@ -987,16 +1004,86 @@ async function addSupTodo(tabId, id, text) {
     await setDoc(ref, { text, status: "todo", due: todayKey(), doneAt: null, createdAt: serverTimestamp(), createdBy: "site" });
   } catch (e) {}
 }
+// Goals & progress (HOW / WHY): every task the supervisor put in a schedule block, with each day's ＋/－ and the prompt used.
+// Met = 80% or better on 4 of the last 5 days, at the set prompt or less help (after a one-month baseline).
+// When met, the supervisor is told to move down to the next prompt.
+let goalsOpen = {};
 async function renderGoals(client) {
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
+  let groups = [], logs = [];
   try {
-    const [a, b] = await Promise.all([getDoc(doc(db, "clients", client.id, "info", "goals")), getDoc(doc(db, "clients", client.id, "info", "goals2"))]);
-    goals = a.exists() ? a.data() : null; g2 = b.exists() ? b.data().goals || [] : [];
+    await loadSchedule(client);
+    const [g, ss] = await Promise.all([getDoc(doc(db, "clients", client.id, "info", "goals")), getDocs(collection(db, "clients", client.id, "sessions"))]);
+    groups = (g.exists() && g.data().groups) || [];
+    logs = ss.docs.map((d) => d.data()).filter((x) => x.kind === "block");
   } catch (e) { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load goals. Check your connection.</p></div>`; return; }
-  unsub = onSnapshot(collection(db, "clients", client.id, "sessions"), (snap) => {
-    sessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    checkMet(client); drawGoals(client);
-  }, () => { sessions = []; drawGoals(client); });
+  const skills = groups.flatMap((g) => g.items || []);
+  const tasksOfSkill = (x) => ((DEFAULT_TASKS[client.id + "|" + x.t] || []).concat(x.tasks || []));
+  const catOf = (t) => { const x = skills.find((k) => k.t === t || tasksOfSkill(k).includes(t)); return x ? x.t : "Other"; };
+  // tasks from the plan in use now
+  const plan = planFor(new Date()), list = sched[plan].length ? sched[plan] : sched.current;
+  const tasks = new Map();
+  list.forEach((it) => (it.d || []).forEach((wd) => {
+    const dd = new Date(); dd.setDate(dd.getDate() + ((wd - dd.getDay() + 7) % 7));
+    (it.stepsByDay && it.stepsByDay[wd] || it.steps || DEFAULT_STEPS[client.id + "|" + it.t + "|" + wd] || DEFAULT_STEPS[client.id + "|" + it.t] || []).forEach((t) => {
+      const x = tasks.get(t) || { t, target: "", where: new Set() };
+      x.target = x.target || targetOf(it, t); x.where.add(it.t); tasks.set(t, x);
+    });
+  }));
+  // each day's trials for each task
+  const byTask = {};
+  logs.forEach((l) => (l.marks || []).forEach((m) => { if (m.m !== "done" && m.m !== "skip") return;
+    ((byTask[m.t] = byTask[m.t] || {})[l.date] = byTask[m.t][l.date] || []).push({ ok: m.m === "done", p: m.p || "" }); }));
+  const P = (p) => PROMPTS.findIndex((x) => x[0] === p);
+  const stat = (x) => {
+    const days = Object.keys(byTask[x.t] || {}).sort();
+    if (!days.length) return { days, state: "none" };
+    const baseEnd = addDays(days[0], 30), today = todayKey();
+    const score = (dk) => { const tr = byTask[x.t][dk]; const good = tr.filter((r) => r.ok && (!x.target || (r.p && P(r.p) <= P(x.target)))).length; return Math.round(good / tr.length * 100); };
+    if (today < baseEnd) return { days, score, state: "base", baseEnd };
+    const last5 = days.filter((dk) => dk >= baseEnd).slice(-5), pass = last5.filter((dk) => score(dk) >= 80).length;
+    const met = last5.length === 5 && pass >= 4 && !!x.target;
+    return { days, score, state: met ? (x.target === "ind" ? "mastered" : "met") : "going", pass, n: last5.length };
+  };
+  const all = [...tasks.values()].map((x) => ({ ...x, s: stat(x), cat: catOf(x.t) }));
+  const ready = all.filter((x) => x.s.state === "met");
+  // tell the supervisor (their to-do list) once per task and prompt
+  const sup = supFor(client.id);
+  if (sup) ready.forEach((x) => addSupTodo(sup.id, ("move-" + client.id + "-" + x.t + "-" + x.target).replace(/[^A-Za-z0-9-]/g, "").slice(0, 120),
+    `${shortLabel(client.label)} · ${x.t}: met at ${pName(x.target)}. Move down to ${pName(PROMPTS[P(x.target) - 1][0])} (Goals & progress).`));
+  const cell = (x, dk) => { const tr = byTask[x.t][dk], sc = x.s.score(dk), [, mo, da] = dk.split("-").map(Number);
+    const used = [...new Set(tr.map((r) => PSHORT[r.p] || "?"))].join(",");
+    return `<div class="dcell${sc >= 80 ? " good" : ""}"><small>${mo}/${da}</small><b>${tr.filter((r) => r.ok).length}/${tr.length}</b><span>${esc(used)}</span></div>`; };
+  const card = (x) => {
+    const s = x.s, open = goalsOpen[x.t];
+    const status = s.state === "none" ? `<span class="muted small">No data yet</span>`
+      : s.state === "base" ? `<span class="small">Baseline until ${esc(niceDate(s.baseEnd))}</span>`
+      : s.state === "mastered" ? `<span class="small ok"><b>★ Mastered, no prompts needed</b></span>`
+      : s.state === "met" ? `<span class="small ok"><b>Met ✓</b></span>`
+      : `<span class="small">${s.pass} of last ${s.n} days at 80%+</span>`;
+    return `<div class="goal-row"><button type="button" class="goal-head" data-gopen="${esc(x.t)}"><span><b>${esc(x.t)}</b><small class="stp-cat">${esc([...x.where].join(", "))} · Prompt: <b>${esc(x.target ? pName(x.target) : "not set")}</b></small></span>${status}</button>
+      ${open && s.days.length ? `<div class="dcells">${s.days.slice(-14).map((dk) => cell(x, dk)).join("")}</div><p class="hint">Each day: ＋ out of tries, and the prompts used (I independent, G gestural, V verbal, M model, PP partial physical, FP full physical). Green = 80%+ at the set prompt or less.</p>` : ""}</div>`;
+  };
+  const cats = [...new Set(all.map((x) => x.cat))].sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b));
+  $("page").innerHTML = `
+    ${ready.length ? `<div class="card now-card"><h2>Ready to move down a prompt</h2>${ready.map((x) => { const nx = PROMPTS[P(x.target) - 1];
+      return `<div class="skill-row"><span><b>${esc(x.t)}</b><small class="stp-cat">Met at ${esc(pName(x.target))}</small></span><button class="btn small" type="button" data-move="${esc(x.t)}" data-to="${nx[0]}">Move to ${esc(nx[1])}</button></div>`; }).join("")}</div>` : ""}
+    ${all.length ? cats.map((c) => `<div class="card"><h2>${esc(c)}</h2>${all.filter((x) => x.cat === c).map(card).join("")}</div>`).join("")
+      : `<div class="card"><p class="muted">No tasks yet. Open a block on the Schedule and add tasks from the skill list. They'll show up here.</p></div>`}
+    <p class="hint">Met = 80% or better on 4 of the last 5 days, at the set prompt or less help. The first month is the baseline.</p>`;
+  $("page").querySelectorAll("[data-gopen]").forEach((b) => (b.onclick = () => { goalsOpen[b.dataset.gopen] = !goalsOpen[b.dataset.gopen]; renderGoals(client); }));
+  $("page").querySelectorAll("[data-move]").forEach((b) => (b.onclick = async () => {
+    const t = b.dataset.move, to = b.dataset.to; b.disabled = true;
+    try {
+      for (const pl of ["current", "sdp"]) {
+        const ref = doc(db, "clients", client.id, "schedule", pl), snap = await getDoc(ref); if (!snap.exists()) continue;
+        const items = (snap.data().items || []).map((it) => { const has = (it.steps || []).includes(t) || Object.values(it.stepsByDay || {}).some((l) => l.includes(t)) || (it.stepPrompts && it.stepPrompts[t]);
+          return has ? { ...it, stepPrompts: { ...(it.stepPrompts || {}), [t]: to } } : it; });
+        await setDoc(ref, { items }, { merge: true });
+      }
+      renderGoals(client);
+    } catch (e) { b.disabled = false; alert("Didn't save. Check your connection."); }
+  }));
 }
 // When a checkpoint is met, mark it (with the date) so the next one starts
 async function checkMet(client) {
@@ -1423,41 +1510,29 @@ function shiftsOf(rec, plan) { return (sched[plan] || []).filter((it) => { const
 const dayList = (d) => { const o = [1, 2, 3, 4, 5, 6, 0].filter((x) => (d || []).includes(x)); return o.length === 5 && !o.includes(0) && !o.includes(6) ? "Mon–Fri" : o.map((x) => DAYS[x].slice(0, 3)).join(", "); };
 const shiftText = (it) => `${SVC_SHORT((coverOf(it).svc) || it.t)} · ${dayList(it.d)} · ${timeRange(it) || "any time"}${it.w ? " · week " + it.w.join(", ") : ""}`;
 let edReturn = null, edPrefill = null;
-// One staff member's week: their shifts as blocks, Mon–Sun
-let staffWk = 0;
-function staffScreen(client, rec) {
-  if (!rec) return drawStaffing(client);
-  window.scrollTo({ top: 0 });
+// Everyone's shifts for the week, with names. Tap a name in the staff list to light up their shifts.
+let staffWk = 0, staffHi = null;
+function staffWeekHTML(clientId) {
   const ws = weekStart(staffWk), days = Array.from({ length: 7 }, (_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return d; });
   const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const H = 22; let total = 0, first = 24 * 60, last = 0;
-  const per = days.map((d) => blocksFor(d).filter((it) => it.s && coverOf(it).kind !== "gap" && isStaff(rec, coverOf(it).who)));
-  per.flat().forEach((it) => { const a = mins(it.s), b = it.e === "24:00" ? 1440 : mins(it.e); first = Math.min(first, a); last = Math.max(last, b > a ? b : 1440); });
-  per.forEach((l) => l.forEach((it) => { const a = mins(it.s), b = it.e === "24:00" ? 1440 : mins(it.e); total += b > a ? b - a : 1440 - a + b; }));
-  const top = per.flat().length ? Math.max(0, Math.floor(first / 60) - 1) * 60 : 6 * 60, bot = per.flat().length ? Math.min(1440, Math.ceil(last / 60) * 60 + 60) : 22 * 60;
-  const span = (bot - top) / 60;
-  const hours = Array.from({ length: span + 1 }, (_, h) => { const hh = top / 60 + h; return `<div class="g-line" style="top:${h * H}px"></div>${h < span ? `<div class="g-hr" style="top:${h * H}px">${(hh % 12) || 12}${hh < 12 || hh === 24 ? "a" : "p"}</div>` : ""}`; }).join("");
-  const cols = days.map((d, i) => `<div class="g-col"><div class="g-head">${DAYS[d.getDay()].slice(0, 3)}<small>${d.getMonth() + 1}/${d.getDate()}</small></div><div class="g-body" style="height:${span * H}px">${per[i].map((it) => {
-    const a = mins(it.s), b0 = it.e === "24:00" ? 1440 : mins(it.e), b = b0 > a ? b0 : 1440;
-    return `<button type="button" class="g-block sh-block" data-shed="${it._plan}|${it._i}" style="top:${(a - top) / 60 * H}px;height:${Math.max(16, (b - a) / 60 * H - 2)}px"><b>${esc(SVC_SHORT(coverOf(it).svc || it.t))}</b><span>${esc(fmtHM(it.s))}–${esc(fmtHM(it.e))}</span></button>`; }).join("")}</div></div>`).join("");
-  const h = Math.round(total / 6) / 10;
-  $("page").innerHTML = `
-    <div class="card blk-head"><button class="link" id="sw-back" type="button">‹ Back</button>
-      <h2>${esc(rec.name)}</h2>
-      ${rec.agencies && rec.agencies.length ? `<p class="muted">Through ${esc(rec.agencies.join(", "))}</p>` : ""}
-      ${rec.contact ? `<p class="small"><a href="mailto:${esc(rec.contact)}">${esc(rec.contact)}</a></p>` : ""}
-      <p class="small${h > 40 ? " error" : ""}"><b>${h} hrs</b> this week${h > 40 ? " · over 40" : ""}</p></div>
-    <div class="card">
-      <div class="week-nav"><button class="day" data-swk="-1" aria-label="Previous week">‹</button><h2>${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-swk="1" aria-label="Next week">›</button></div>
-      <div class="grid-wrap"><div class="g-hours"><div class="g-head"></div><div class="g-body" style="height:${span * H}px">${hours}</div></div>${cols}</div>
-      <p class="hint" style="margin-top:10px">Tap a shift to change it.</p>
-      <button class="btn small" id="sw-add" type="button" style="margin-top:6px">+ Add a shift</button>
-    </div>`;
-  const back = () => loadSchedule(client).then(() => staffScreen(client, rec));
-  $("sw-back").onclick = () => drawStaffing(client);
-  $("page").querySelectorAll("[data-swk]").forEach((b) => (b.onclick = () => { staffWk += +b.dataset.swk; staffScreen(client, rec); }));
-  $("page").querySelectorAll("[data-shed]").forEach((b) => (b.onclick = () => { const [pl, i] = b.dataset.shed.split("|"); edPlan = pl; edItem = +i; edReturn = () => staffScreen(client, rec); scheduleEditor(client); window.scrollTo({ top: 0 }); }));
-  $("sw-add").onclick = () => { edPlan = planFor(days[0]); edItem = -1; edPrefill = { cover: " · " + nickOf(rec) }; edReturn = () => staffScreen(client, rec); scheduleEditor(client); window.scrollTo({ top: 0 }); };
+  const recOf = (who) => sched.staff.find((r) => isStaff(r, who));
+  const per = days.map((d) => blocksFor(d).filter((it) => it.s && coverOf(it).kind === "staff" && recOf(coverOf(it).who)));
+  const all = per.flat(); if (!all.length) return `<h2>Staff week</h2><p class="muted">No staff shifts yet.</p>`;
+  let first = 1440, last = 0;
+  all.forEach((it) => { const a = mins(it.s), b = it.e === "24:00" ? 1440 : mins(it.e); first = Math.min(first, a); last = Math.max(last, b > a ? b : 1440); });
+  const top = Math.floor(first / 60) * 60, bot = Math.min(1440, Math.ceil(last / 60) * 60), span = (bot - top) / 60, H = 30;
+  const hours = Array.from({ length: span + 1 }, (_, h) => { const hh = top / 60 + h; return `<div class="g-line" style="top:${h * H}px"></div>${h < span ? `<div class="g-hr" style="top:${h * H}px">${(hh % 12) || 12}${hh < 12 ? "a" : "p"}</div>` : ""}`; }).join("");
+  const cols = days.map((d, i) => {
+    // side by side when two people overlap
+    const list = per[i].map((it) => { const a = mins(it.s), b0 = it.e === "24:00" ? 1440 : mins(it.e); return { it, a, b: b0 > a ? b0 : 1440 }; }).sort((x, y) => x.a - y.a);
+    const lanes = []; list.forEach((x) => { let l = lanes.findIndex((end) => end <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.l = l; });
+    const n = Math.max(1, lanes.length);
+    return `<div class="g-col"><div class="g-head">${DAYS[d.getDay()].slice(0, 3)}<small>${d.getMonth() + 1}/${d.getDate()}</small></div><div class="g-body" style="height:${span * H}px">${list.map(({ it, a, b, l }) => {
+      const r = recOf(coverOf(it).who), hi = staffHi && r && r.id === staffHi, dim = staffHi && !hi;
+      return `<button type="button" class="g-block sw-block${hi ? " hi" : ""}${dim ? " dim" : ""}" data-shift="${it._plan}|${it._i}" style="top:${(a - top) / 60 * H}px;height:${Math.max(18, (b - a) / 60 * H - 2)}px;left:calc(${l * 100 / n}% + 1px);width:calc(${100 / n}% - 2px);right:auto"><b>${esc(nickOf(r))}</b><span>${esc(SVC_SHORT(coverOf(it).svc || it.t))}</span></button>`; }).join("")}</div></div>`; }).join("");
+  return `<div class="week-nav"><button class="day" data-swk="-1" aria-label="Previous week">‹</button><h2>Staff week · ${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-swk="1" aria-label="Next week">›</button></div>
+    <div class="grid-wrap"><div class="g-hours"><div class="g-head"></div><div class="g-body" style="height:${span * H}px">${hours}</div></div>${cols}</div>
+    <p class="hint" style="margin-top:8px">Tap a shift to change it.</p>`;
 }
 // ---------- Staff editor ----------
 let edStaff = null; // null, id, or "new"

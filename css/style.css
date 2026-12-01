@@ -328,3 +328,31 @@ button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
 .shift-box { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
 .staff-open { text-align: left; color: var(--ink); font-size: 1rem; }
 .sh-block { border: 1px solid #c9d6ee; background: #eef3fb; color: var(--ink); text-align: left; font: inherit; font-size: .72rem; cursor: pointer; }
+/* Plan / log screens */
+.blk-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.blk-bar .link { font-size: 1rem; }
+.tap-row { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.now-row.tap-row:first-of-type { border-top: 0; }
+.chev { flex: none; color: var(--muted); font-size: 1.3rem; padding-left: 4px; align-self: center; }
+.stp-line .stp-t { flex: 1; padding: 12px 0; }
+.log-line { padding: 12px 0; border-top: 1px solid var(--line); }
+.log-line .stp-t { font-size: 1rem; }
+.tp { color: var(--sky-dark); font-size: .85rem; margin-left: 4px; }
+.log-ctl { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.pm { width: 52px; height: 44px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); font-size: 1.4rem; font-weight: 800; color: var(--muted); }
+.pm.plus.on { background: #2e7d3e; border-color: #2e7d3e; color: #fff; }
+.pm.minus.on { background: #b4372f; border-color: #b4372f; color: #fff; }
+.log-ctl .pr-pick { max-width: none; flex: 1; min-width: 9em; padding: 10px 6px; }
+/* Goals */
+.goal-row { border-top: 1px solid var(--line); }
+.goal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; }
+.dcells { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; }
+.dcell { flex: none; min-width: 54px; text-align: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 4px; font-size: .8rem; }
+.dcell small, .dcell span { display: block; color: var(--muted); }
+.dcell b { display: block; font-size: .95rem; }
+.dcell.good { background: #e3f4e6; border-color: #9fd0a8; }
+/* Staff week */
+.sw-block { border: 1px solid #c9d6ee; background: #eef3fb; color: var(--ink); text-align: left; font: inherit; font-size: .7rem; padding: 2px 4px; cursor: pointer; overflow: hidden; }
+.sw-block.hi { background: var(--sky); border-color: var(--sky); color: #fff; }
+.sw-block.dim { opacity: .35; }
+.staff-open.hi { color: var(--sky-dark); text-decoration: underline; }
