@@ -260,12 +260,25 @@ function drawSupEditor(client, tab, all, flex) {
     catch (err) { $("fx-msg").textContent = "Didn't save."; $("fx-msg").className = "small error"; }
   };
 }
+async function drawSupHelp(tab) {
+  const box = $("sup-help"); if (!box) return;
+  const r = REVIEWS[tab.supervises] || {}, who = r.with || tab.name;
+  try {
+    const list = (await getDocs(collection(db, "clients", tab.supervises, "todos"))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.help && t.status !== "done");
+    box.innerHTML = `<h3 style="margin-top:14px">Admin meeting with ${esc(who)}</h3><p class="hint">Only you see this. Things ${esc(who)} asked you to show her.</p>
+      ${list.length ? list.map((t) => `<div class="skill-row"><span>${esc(t.text)}</span><button class="btn small" type="button" data-helpdone="${esc(t.id)}">Shown ✓</button></div>`).join("") : `<p class="muted small">Nothing right now.</p>`}`;
+    box.querySelectorAll("[data-helpdone]").forEach((b) => (b.onclick = async () => { b.disabled = true; try { await updateDoc(doc(db, "clients", tab.supervises, "todos", b.dataset.helpdone), { help: false }); drawSupHelp(tab); } catch (e) { b.disabled = false; } }));
+  } catch (e) { box.innerHTML = `<p class="error small">Couldn't load the admin meeting list.</p>`; }
+}
 async function renderSupTab(client, tab) {
   $("page").innerHTML = `
     <div class="card"><h2>${esc(tab.name)}</h2>
-      <p class="muted">${tab.supervises ? "Supervises Client: " + esc(tab.supervises) : "Not hired yet"}</p></div>
+      <p class="muted">${tab.supervises ? "Supervises Client: " + esc(tab.supervises) : "Not hired yet"}</p>
+      ${me.admin && tab.supervises ? `<div id="sup-help"></div>` : ""}</div>
     <div class="card"><h2>Schedule</h2><div id="sup-sched"><p class="muted">Loading…</p></div></div>
     <div id="sup-todo"></div>`;
+  // Adria only: what this supervisor asked to be shown how to do (from the client's To-do "Show me how")
+  if (me.admin && tab.supervises) drawSupHelp(tab);
   // their to-do list (re-uses the To-do page, saved under this supervisor)
   $("sup-todo").innerHTML = `<div id="todo-wrap"><p class="muted">Loading…</p></div>`;
   const col = collection(db, "clients", "SUP", "people", tab.id, "todos");
@@ -328,7 +341,7 @@ function row(t, client) {
   const done = t.status === "done";
   return `<div class="todo-row" data-done="${done}">
     <button class="check" aria-label="${done ? "Mark not done" : "Mark done"}" data-act="toggle" data-id="${esc(t.id)}">${done ? "✓" : ""}</button>
-    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · on Adria's list</span>` : ""}</div>
+    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · for the admin meeting</span>` : ""}</div>
     <select aria-label="Move" data-act="move" data-id="${esc(t.id)}">
       <option value="">⋯</option>
       ${t.status !== "todo" ? '<option value="todo">Move to To-do</option>' : ""}
@@ -383,9 +396,8 @@ function drawTodo(client) {
       const v = el.value; el.value = "";
       if (v === "help") {
         await updateDoc(ref, { help: true });
-        await addSupTodo("third", `help-${client.id}-${t.id}`, `Admin meeting with ${REVIEWS[client.id].with}: show her how to do "${t.text}" (${shortLabel(client.label)})`);
       }
-      else if (v === "nohelp") { await updateDoc(ref, { help: false }); updateDoc(doc(db, "clients", "SUP", "people", "third", "todos", `help-${client.id}-${t.id}`), { status: "done", doneAt: Date.now() }).catch(() => {}); }
+      else if (v === "nohelp") await updateDoc(ref, { help: false });
       else if (v === "delete") { if (confirm("Delete this to-do?")) await deleteDoc(ref); }
       else if (v === "text") { const t2 = prompt("Change the wording:", t.text); if (t2 !== null && t2.trim()) await updateDoc(ref, { text: t2.trim() }); }
       else if (v === "due") { const d = prompt("New due date (like 2026-12-04). Leave blank for none.", t.due || ""); if (d !== null) await updateDoc(ref, { due: /^\d{4}-\d{2}-\d{2}$/.test(d.trim()) ? d.trim() : null }); }
@@ -960,14 +972,6 @@ async function adminSweep() {
       const s = await getDoc(doc(db, "clients", c.id, "info", "goals2"));
       for (const g of (s.exists() && s.data().goals) || []) if (needsLevel(g))
         await addSupTodo("third", `base-${c.id}-${g.id}`, `${c.id} · ${g.t}: Baseline month is done. Set the prompt level.`);
-    } catch (e) {}
-    // "Show me how" requests land on Adria's list (in case the supervisor couldn't add it)
-    try {
-      const r = REVIEWS[c.id];
-      if (r && r.with) for (const d of (await getDocs(collection(db, "clients", c.id, "todos"))).docs) {
-        const t = d.data(); if (t.help && t.status !== "done")
-          await addSupTodo("third", `help-${c.id}-${d.id}`, `Admin meeting with ${r.with}: show her how to do "${t.text}" (${c.id})`);
-      }
     } catch (e) {}
   }
   // Starting drafts (added once; if Adria deletes them they stay gone)
