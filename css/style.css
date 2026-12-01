@@ -304,3 +304,10 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 .lock { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 1.1rem; opacity: .55; }
 .lock.on { opacity: 1; background: #eef4ff; border-color: var(--sky); }
 .stp-line .link.del { flex: none; font-size: 1.1rem; padding: 0 6px; }
+.stp-cat { display: block; font-size: .78rem; color: var(--muted); font-weight: 500; }
+.pr-pick { flex: none; max-width: 7.5em; font: inherit; font-size: .82rem; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--muted); }
+.pr-pick.set { color: var(--sky-dark); border-color: var(--sky); background: #eef4ff; font-weight: 600; }
+.skill-item { border-top: 1px solid var(--line); }
+.skill-head { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); text-align: left; }
+.skill-tasks { padding: 0 0 10px 12px; border-left: 3px solid #e3ecfb; }
+.skill-tasks .add-row input { flex: 1; min-width: 0; }

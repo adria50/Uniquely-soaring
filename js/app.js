@@ -488,6 +488,12 @@ const DEFAULT_STEPS = {
   "AW|Personal assistance|5": ["Put away laundry"],
   "EdW|Morning routine": ["Wash his hands", "Make his breakfast", "Clean up after himself", "Eat his breakfast", "Get ready for shower", "Get in the shower", "Brush his teeth", "Check his clothes", "Hygiene"]
 };
+// Tasks that sit under each skill (category), from Daily Rhythm. Saved tasks are added to these.
+const DEFAULT_TASKS = {
+  "EdW|Personal health and hygiene": ["Wash his hands", "Get ready for shower", "Get in the shower", "Brush his teeth", "Hygiene"],
+  "EdW|Cooking": ["Make his breakfast"],
+  "EdW|Cleaning": ["Clean up after himself"]
+};
 let curClient = "";
 function stepsOf(it, date) {
   const byDay = it.stepsByDay && it.stepsByDay[date.getDay()];
@@ -504,6 +510,7 @@ async function loadBlockLogs(client) {
   } catch (e) {}
 }
 const logFor = (it, date) => blockLogs[dateKey(date) + "|" + bKey(it)] || null;
+const promptOf = (log, step) => { const m = log && (log.marks || []).find((x) => x.t === step); return (m && m.p) || ""; };
 const markOf = (log, step) => { const m = log && (log.marks || []).find((x) => x.t === step); return m ? m.m : ""; };
 function progBtn(it, date) {
   const log = logFor(it, date), base = stepsOf(it, date);
@@ -532,7 +539,10 @@ async function blockScreen(client, it, date, back) {
   const dk = dateKey(date), day = date.getDay(), id = bDocId(dk, it), ref = doc(db, "clients", client.id, "sessions", id);
   let skillGroups = [];
   try { const g = await getDoc(doc(db, "clients", client.id, "info", "goals")); skillGroups = (g.exists() && g.data().groups) || []; } catch (e) {}
-  const allSkills = skillGroups.flatMap((g) => (g.items || []).map((x) => ({ ...x, g: g.g })));
+  const allSkills = skillGroups.flatMap((g, gi) => (g.items || []).map((x, xi) => ({ ...x, g: g.g, gi, xi })));
+  const tasksOf = (x) => ((DEFAULT_TASKS[client.id + "|" + x.t] || []).concat(x.tasks || [])).filter((t, i, a) => a.indexOf(t) === i);
+  const catOf = (step) => { const x = allSkills.find((k) => k.t === step || tasksOf(k).includes(step)); return x ? x.t : ""; };
+  let openSkill = null;
   const skillText = (sid) => (allSkills.find((x) => x.id === sid) || {}).t;
   const cv = coverOf(it), nice = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   let log = logFor(it, date) || { marks: [], skills: [], extra: [], note: "", who: "" };
@@ -563,7 +573,9 @@ async function blockScreen(client, it, date, back) {
   function draw() {
     const L = locked(), T = todayOnly(), S = L.concat(T), names = new Set(S);
     const stepRow = (s, isLocked) => { const m = markOf(log, s), k = S.indexOf(s);
-      return `<div class="stp-line"><button class="stp-row" type="button" data-stp="${k}"><span class="stp ${m}">${m === "done" ? "✓" : m === "skip" ? "−" : ""}</span><span class="stp-t">${esc(s)}</span></button>
+      const pr = promptOf(log, s), cat = catOf(s);
+      return `<div class="stp-line"><button class="stp-row" type="button" data-stp="${k}"><span class="stp ${m}">${m === "done" ? "✓" : m === "skip" ? "−" : ""}</span><span class="stp-t">${esc(s)}${cat && cat !== s ? `<small class="stp-cat">${esc(cat)}</small>` : ""}</span></button>
+        <select class="pr-pick${pr ? " set" : ""}" data-pr="${k}" aria-label="Prompt level for ${esc(s)}"><option value="">Prompt</option>${PROMPTS.map(([v, l]) => `<option value="${v}"${pr === v ? " selected" : ""}>${l}</option>`).join("")}</select>
         <button class="lock${isLocked ? " on" : ""}" type="button" data-lock="${k}" aria-label="${isLocked ? "Unlock (today only)" : "Lock (every day)"}">${isLocked ? "🔒" : "🔓"}</button>
         ${isLocked ? "" : `<button class="link del" type="button" data-rm="${k}" aria-label="Take off">✕</button>`}</div>`; };
     $("page").innerHTML = `
@@ -589,10 +601,13 @@ async function blockScreen(client, it, date, back) {
     </div>
     <div class="card">
       <h2>Skill list</h2>
-      <p class="hint">Tap + Add to work on a skill today. It moves up to Steps.</p>
-      ${skillGroups.length ? skillGroups.map((g) => { const left = (g.items || []).filter((x) => !names.has(x.t));
-        return `<details class="skill-grp"${skillGroups.length === 1 ? " open" : ""}><summary>${esc(g.g)} <span class="muted small">${left.length}</span></summary>
-        ${left.map((x) => `<div class="skill-row"><span>${esc(x.t)}</span><button class="btn small" type="button" data-skon="${esc(x.id)}">+ Add</button></div>`).join("") || `<p class="muted small">All added.</p>`}</details>`; }).join("")
+      <p class="hint">Tap a skill to see its tasks. Tap + Add and the task moves up to Steps. Did something new? Type it in and tap + Add.</p>
+      ${skillGroups.length ? skillGroups.map((g) => { 
+        return `<details class="skill-grp"${skillGroups.length === 1 ? " open" : ""}><summary>${esc(g.g)}</summary>
+        ${(g.items || []).map((x) => { const sk = allSkills.find((a) => a.id === x.id) || x, ts = tasksOf(sk), isOpen = openSkill === x.id;
+          return `<div class="skill-item"><button class="skill-head" type="button" data-skopen="${esc(x.id)}"><span>${esc(x.t)}</span><span class="muted small">${ts.length ? ts.length + " " : ""}${isOpen ? "▴" : "▾"}</span></button>
+          ${isOpen ? `<div class="skill-tasks">${ts.map((t) => `<div class="skill-row"><span>${esc(t)}</span>${names.has(t) ? `<span class="small ok">In steps ✓</span>` : `<button class="btn small" type="button" data-tadd="${esc(t)}">+ Add</button>`}</div>`).join("")}
+            <form class="add-row" data-tnew="${esc(x.id)}"><input placeholder="What did they do? (like: Brushed teeth)" aria-label="New task under ${esc(x.t)}"><button class="btn small" type="submit">+ Add</button></form></div>` : ""}</div>`; }).join("")}</details>`; }).join("")
         : `<p class="muted">No skill list yet.</p>`}
     </div>
     <div class="card">
@@ -608,13 +623,35 @@ async function blockScreen(client, it, date, back) {
     const redraw = () => { const o = [...document.querySelectorAll(".skill-grp")].map((d) => d.open); const y = window.scrollY; draw(); [...document.querySelectorAll(".skill-grp")].forEach((d, k) => { if (o[k]) d.open = true; }); window.scrollTo({ top: y }); };
     $("page").querySelectorAll("[data-stp]").forEach((b) => (b.onclick = async () => {
       const s = S[+b.dataset.stp], cur = markOf(log, s), next = cur === "" ? "done" : cur === "done" ? "skip" : "";
-      const marks = (log.marks || []).filter((x) => x.t !== s); if (next) marks.push({ t: s, m: next });
+      const prev = (log.marks || []).find((x) => x.t === s), marks = (log.marks || []).filter((x) => x.t !== s);
+      if (next) marks.push({ t: s, m: next, ...(next === "done" && prev && prev.p ? { p: prev.p } : {}) });
       const box = b.querySelector(".stp"); box.className = "stp " + next; box.textContent = next === "done" ? "✓" : next === "skip" ? "−" : "";
       try { await save({ marks }); } catch (e) { box.style.borderColor = "var(--error)"; }
     }));
     $("page").querySelectorAll("[data-skon]").forEach((b) => (b.onclick = async () => {
       const sid = b.dataset.skon; b.disabled = true;
       try { await save({ skills: (log.skills || []).filter((x) => x !== sid).concat([sid]) }); redraw(); } catch (e) { b.disabled = false; }
+    }));
+    $("page").querySelectorAll("[data-skopen]").forEach((b) => (b.onclick = () => { openSkill = openSkill === b.dataset.skopen ? null : b.dataset.skopen; redraw(); }));
+    const addToday = async (t) => { await save({ extra: (log.extra || []).filter((x) => x !== t).concat([t]) }); redraw(); };
+    $("page").querySelectorAll("[data-tadd]").forEach((b) => (b.onclick = async () => { b.disabled = true; try { await addToday(b.dataset.tadd); } catch (e) { b.disabled = false; } }));
+    $("page").querySelectorAll("[data-tnew]").forEach((f) => (f.onsubmit = async (e) => {
+      e.preventDefault(); const t = f.querySelector("input").value.trim(); if (!t) return;
+      const sk = allSkills.find((a) => a.id === f.dataset.tnew); if (!sk) return;
+      try {
+        if (!tasksOf(sk).includes(t)) {
+          const gref = doc(db, "clients", client.id, "info", "goals"), gs = await getDoc(gref), gd = gs.exists() ? gs.data() : { groups: [] };
+          const item = gd.groups[sk.gi] && gd.groups[sk.gi].items[sk.xi];
+          if (item && item.id === sk.id) { item.tasks = (item.tasks || []).concat([t]); await setDoc(gref, gd); sk.tasks = item.tasks; skillGroups = gd.groups; }
+        }
+        await addToday(t);
+      } catch (err) { say("Didn't save. Check your connection."); }
+    }));
+    $("page").querySelectorAll("[data-pr]").forEach((sel) => (sel.onchange = async () => {
+      const s = S[+sel.dataset.pr], p = sel.value, old = (log.marks || []).find((x) => x.t === s);
+      const marks = (log.marks || []).filter((x) => x.t !== s);
+      if (p || (old && old.m)) marks.push({ t: s, m: (old && old.m) || "done", ...(p ? { p } : {}) });
+      try { await save({ marks }); redraw(); } catch (e) { sel.style.borderColor = "var(--error)"; }
     }));
     $("page").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
       const s = S[+b.dataset.rm];
