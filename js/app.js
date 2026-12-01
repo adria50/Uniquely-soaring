@@ -740,7 +740,7 @@ function drawStaffing(client) {
       <h2>Who's working</h2>
       <div class="days">${dayBtns}</div>
       <p class="hint">${DAYS[day.getDay()]}, ${day.toLocaleDateString(undefined, { month: "long", day: "numeric" })} · ${plan === "sdp" ? "SDP plan" : "Current schedule"}${sw ? (plan === "sdp" ? ` (since ${swNice})` : ` (SDP plan starts ${swNice})`) : ""}</p>
-      ${blocks.length ? dayGridHTML(day, client.id) : `<p class="muted">Nothing scheduled.</p>`}
+      ${whoList(blocks, client.id)}
     </div>
     <div class="card">
       <h2>Staff</h2>
@@ -795,8 +795,25 @@ function calKind(it, clientId) {
   if (/personal assistance|\bPA\b/i.test(both)) return "pa";
   return c ? "pa" : "prog";
 }
+// Who's working: for each time, the service, the person and who they work through. No colors, no activities.
+function whoList(blocks, clientId) {
+  const rows = blocks.filter((it) => calKind(it, clientId) !== "free").map((it) => {
+    const cv = coverOf(it), c = it.cover || "";
+    let svc = cv.svc || "", who = cv.who;
+    if (/^IHSS/i.test(c)) { svc = "IHSS"; who = cv.kind === "you" ? "Adria" : (c.split("·")[1] || "").trim() || who; }
+    else if (cv.kind === "program") { svc = it.t; who = ""; }
+    else if (!svc) { if (/respite/i.test(c)) { svc = "Respite"; who = cv.kind === "gap" ? cv.who : (it.who || ""); } else svc = cv.kind === "you" ? "No service yet" : it.t; }
+    if (cv.kind === "gap") who = cv.who === "No one yet" ? "Not covered" : cv.who + " covers";
+    const st = sched.staff.find((x) => who && (x.name === who || x.name.split(" ")[0] === who.split(" ")[0] || (x.name.match(/\((\w+)\)/) || [])[1] === who));
+    const through = st && st.agencies && st.agencies.length ? st.agencies.join(", ") : "";
+    return `<div class="who-row${cv.kind === "gap" ? " is-gap" : ""}"><div class="block-time">${timeRange(it) || "Any time"}</div>
+      <div class="who-svc">${esc(SVC_SHORT(svc))}</div>
+      <div class="who-name">${who ? `<b>${esc(who)}</b>` : `<span class="muted">—</span>`}${through ? `<div class="muted small">through ${esc(through)}</div>` : ""}</div></div>`;
+  });
+  return rows.join("") || `<p class="muted">No one scheduled.</p>`;
+}
 // One day, like the week view: each block says the service and who's working
-const SVC_SHORT = (svc) => /personal assistance|^PA$/i.test(svc) ? "P.A." : svc;
+const SVC_SHORT = (svc) => /personal assistance|^PA$/i.test(svc) ? "P.A." : /^ILS$/i.test(svc) ? "ILS" : svc;
 function dayGridHTML(d, clientId) {
   const H = 34;
   const pieces = [];
