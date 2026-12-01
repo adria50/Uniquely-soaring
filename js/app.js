@@ -148,6 +148,7 @@ function route() {
   stopLive();
   if (!me.user) return;
   if (me.staffName && !me.admin) return renderStaffHome();
+  if (location.hash === "#/mine") return renderStaffHome();
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
@@ -160,9 +161,9 @@ function renderHome() {
   if (me.clients.length === 1 && !me.admin) { location.hash = "#/c/" + me.clients[0].id + "/todo"; return; }
   $("who").textContent = me.user.displayName || me.user.email;
   $("who-email").textContent = me.user.email;
-  $("client-list").innerHTML = me.clients.length
+  $("client-list").innerHTML = (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
     ? me.clients.map((c) => `<a class="client-card" href="#/c/${esc(c.id)}/todo"><span>${esc(c.label)}</span><span aria-hidden="true">›</span></a>`).join("")
-    : `<p class="muted">${me.admin ? "No clients yet. Tap Import to add one." : "Your access is being set up. Once it's ready, you'll see your client here."}</p>`;
+    : `<p class="muted">${me.admin ? "No clients yet. Tap Import to add one." : "Your access is being set up. Once it's ready, you'll see your client here."}</p>`);
   $("admin-tools").hidden = !me.admin;
   $("verify-box").hidden = !!me.user.emailVerified;
   $("access-box").hidden = !me.admin;
@@ -550,10 +551,19 @@ async function loadBlockLogs(client) {
   blockLogs = {}; curClient = client.id;
   try {
     const snap = await getDocs(collection(db, "clients", client.id, "sessions"));
-    snap.docs.forEach((d) => { const v = d.data(); if (v.kind === "block") blockLogs[v.date + "|" + v.block] = { id: d.id, ...v }; });
+    snap.docs.forEach((d) => { const v = d.data(); if (v.kind === "block") (blockLogs[v.date + "|" + v.block] = blockLogs[v.date + "|" + v.block] || []).push({ id: d.id, ...v }); });
   } catch (e) {}
 }
-const logFor = (it, date) => blockLogs[dateKey(date) + "|" + bKey(it)] || null;
+// Everyone who took data on this block that day (each person has their own log, so they can be compared)
+const logsFor = (it, date) => blockLogs[dateKey(date) + "|" + bKey(it)] || [];
+const logFor = (it, date) => logsFor(it, date).find((l) => l.by === (me.user && me.user.email)) || null;
+const mySlug = () => String((me.user && me.user.email) || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+// The name this person goes by on the schedule
+function myName() {
+  if (me.staffName) return me.staffName;
+  if (me.admin) return "Adria";
+  const t = SUP_TABS.find((x) => x.id === me.supTab); return (t && REVIEWS[t.supervises] && REVIEWS[t.supervises].with) || (me.user && me.user.displayName) || "";
+}
 const promptOf = (log, step) => { const m = log && (log.marks || []).find((x) => x.t === step); return (m && m.p) || ""; };
 const markOf = (log, step) => { const m = log && (log.marks || []).find((x) => x.t === step); return m ? m.m : ""; };
 function progBtn(it, date) {
@@ -584,7 +594,7 @@ const targetOf = (it, step) => (it.stepPrompts && it.stepPrompts[step]) || "";
 async function blockScreen(client, it, date, back, mode = "plan") {
   stopLive();
   window.scrollTo({ top: 0 });
-  const dk = dateKey(date), day = date.getDay(), id = bDocId(dk, it), ref = doc(db, "clients", client.id, "sessions", id);
+  const dk = dateKey(date), day = date.getDay(), id = bDocId(dk, it) + "_" + mySlug(), ref = doc(db, "clients", client.id, "sessions", id);
   let skillGroups = [];
   try { const g = await getDoc(doc(db, "clients", client.id, "info", "goals")); skillGroups = (g.exists() && g.data().groups) || []; } catch (e) {}
   let allSkills = skillGroups.flatMap((g, gi) => (g.items || []).map((x, xi) => ({ ...x, g: g.g, gi, xi })));
@@ -596,7 +606,7 @@ async function blockScreen(client, it, date, back, mode = "plan") {
   const save = async (extra) => {
     log = { ...log, ...extra };
     const data = { kind: "block", block: bKey(it), date: dk, marks: log.marks || [], today: [], note: log.note || "", who: log.who || "", by: me.user.email, byName: me.user.displayName || me.user.email, at: Date.now() };
-    await setDoc(ref, data); blockLogs[dk + "|" + bKey(it)] = { id, ...data };
+    await setDoc(ref, data); const k = dk + "|" + bKey(it); blockLogs[k] = (blockLogs[k] || []).filter((l) => l.by !== me.user.email).concat([{ id, ...data }]);
   };
   // Save the plan on the block: its steps (this weekday only if that's where they came from) and their prompts
   const savePlan = async (list, prompts) => {
@@ -667,8 +677,23 @@ async function blockScreen(client, it, date, back, mode = "plan") {
     }));
   }
 
+  // Side by side: everyone who took data on this block today. Differences are highlighted.
+  function compareHTML(S, logs, title) {
+    if (!logs.length) return `<div class="card"><h2>${title}</h2><p class="muted">No one has taken data yet.</p></div>`;
+    const c = (l, st) => { const m = markOf(l, st), p = promptOf(l, st); return m === "done" ? "＋" + (p ? " " + PSHORT[p] : "") : m === "skip" ? "－" + (p ? " " + PSHORT[p] : "") : "·"; };
+    return `<div class="card"><h2>${title}</h2><div class="cmp-wrap"><table class="cmp"><tr><th></th>${logs.map((l) => `<th>${esc(l.who || l.byName || "")}</th>`).join("")}</tr>
+      ${S.map((st) => { const vals = logs.map((l) => c(l, st)), diff = new Set(vals.filter((v) => v !== "·")).size > 1;
+        return `<tr class="${diff ? "diff" : ""}"><td>${esc(st)}${targetOf(it, st) ? ` <b class="tp">${esc(PSHORT[targetOf(it, st)])}</b>` : ""}</td>${vals.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`; }).join("")}</table></div>
+      ${logs.some((l) => l.note) ? logs.filter((l) => l.note).map((l) => `<p class="small"><b>${esc(l.who || l.byName)}:</b> ${esc(l.note)}</p>`).join("") : ""}
+      <p class="hint">＋ did it, － didn't, then the prompt used (I, G, V, M, PP, FP). Rows in yellow mean people logged it differently.</p></div>`;
+  }
   function drawLog() {
     const S = stepsOf(it, date), ro = mode === "ro";
+    if (ro) {
+      $("page").innerHTML = `<p class="hint ro-note">View only. This is what's been logged so far.</p>` + head + compareHTML(S, logsFor(it, date), "Data so far");
+      $("blk-back").onclick = back; return;
+    }
+    const others = logsFor(it, date).filter((l) => l.by !== me.user.email);
     $("page").innerHTML = (ro ? `<p class="hint ro-note">View only. This is what staff have logged so far.</p>` : "") + head + `
     <div class="card">
       <h2>Steps</h2>
@@ -684,10 +709,11 @@ async function blockScreen(client, it, date, back, mode = "plan") {
       ${ro ? `<p>${log.note ? esc(log.note) : `<span class="muted">No notes yet.</span>`}</p>${log.who ? `<p class="muted small">From ${esc(log.who)}</p>` : ""}`
         : `<textarea id="blk-note" rows="5" placeholder="How it went, anything the supervisor should know">${esc(log.note || "")}</textarea>
       <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button><div id="blk-msg" class="small" role="status"></div>`}
-    </div>`;
+    </div>
+    ${others.length ? compareHTML(S, [{ ...log, who: "You" }].concat(others), "Compare") : ""}`;
     $("blk-back").onclick = back;
     if (ro) return;
-    const who = me.staffName || me.user.displayName || me.user.email;
+    const who = myName() || me.user.displayName || me.user.email;
     $("page").querySelectorAll("[data-pm]").forEach((b) => (b.onclick = async () => {
       const [k, v] = b.dataset.pm.split("|"), s = S[+k], prev = (log.marks || []).find((x) => x.t === s);
       const marks = (log.marks || []).filter((x) => x.t !== s), next = prev && prev.m === v ? "" : v;
@@ -746,16 +772,18 @@ async function loadTimeOff(path) { try { return (await getDocs(collection(db, ..
 // ---------------- Direct staff: my shifts ----------------
 let shDay = 0;
 async function renderStaffHome() {
-  show("client"); $("client-title").textContent = "My shifts"; $("back-home").hidden = true; $("page-tabs").innerHTML = "";
+  const isStaffLogin = !!me.staffName && !me.admin;
+  show("client"); $("client-title").textContent = "My shifts"; $("back-home").hidden = isStaffLogin; $("page-tabs").innerHTML = "";
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + shDay);
-  const mine = (who) => { if (!who) return false; if (isStaff({ name: me.staffName }, who)) return true; return sched.staff.some((r) => isStaff(r, me.staffName) && isStaff(r, who)); };
+  const nm = myName();
+  const mine = (who) => { if (!who || who === "No one yet" || !nm) return false; if (isStaff({ name: nm }, who)) return true; return sched.staff.some((r) => isStaff(r, nm) && isStaff(r, who)); };
   const out = [], myOff = [], myClients = me.clients.filter((x) => x.id !== "SUP");
   try {
     for (const c of myClients) {
       await loadSchedule(c);
       (sched.timeoff || []).filter((r) => r.by === me.user.email && ((r.to || r.from) >= todayKey() || r.status === "pending") && !myOff.some((x) => x.id === r.id)).forEach((r) => myOff.push(r));
-      blocksFor(d).filter((it) => coverOf(it).kind !== "gap" && mine(coverOf(it).who)).forEach((it) => {
+      blocksFor(d).filter((it) => mine(coverOf(it).who)).forEach((it) => {
         const st = stepsOf(it, d), lg = logFor(it, d);
         out.push({ c, plan: it._plan, i: it._i, it, n: st.length, done: st.filter((x) => markOf(lg, x)).length });
       });
@@ -763,21 +791,21 @@ async function renderStaffHome() {
   } catch (e) { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load your shifts. Check your connection.</p></div>`; return; }
   const dayBtns = Array.from({ length: 7 }, (_, k) => { const x = new Date(); x.setDate(x.getDate() - k);
     return `<button class="day" aria-pressed="${-k === shDay}" data-shd="${-k}">${k === 0 ? "Today" : k === 1 ? "Yesterday" : DAYS[x.getDay()].slice(0, 3)}</button>`; }).join("");
-  $("page").innerHTML = `<div class="card"><h2>Hi ${esc(me.staffName)}</h2><div class="days">${dayBtns}</div>
+  $("page").innerHTML = `<div class="card"><h2>Hi ${esc(nm)}</h2><div class="days">${dayBtns}</div>
     <p class="hint">${esc(d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}. Tap a shift to open its steps.</p>
     ${out.map((x, k) => `<button type="button" class="block-row tap-row" data-mine="${k}"><div class="block-time">${timeRange(x.it) || "Any time"}</div>
       <div class="block-main"><b>${esc(x.it.t)}</b><div class="muted small">${esc(shortLabel(x.c.label))}${x.n ? ` · ${x.done} of ${x.n} steps marked` : ""}</div></div>${x.n && x.done === x.n ? `<span class="who staff">Done ✓</span>` : ""}<span class="chev">›</span></button>`).join("") || `<p class="muted">No shifts this day.</p>`}
     </div>
-    <div class="card" id="to-box"><h2>Time off</h2>${myOff.map((r) => toRow(r, false)).join("") || `<p class="muted small">No requests.</p>`}
-      <button class="btn" id="to-open" type="button" style="margin-top:10px">Request time off</button></div>
-    <button class="btn" id="sh-out" type="button">Sign out</button>`;
+    ${isStaffLogin ? "" : `<!--`}<div class="card" id="to-box"><h2>Time off</h2>${myOff.map((r) => toRow(r, false)).join("") || `<p class="muted small">No requests.</p>`}
+      <button class="btn" id="to-open" type="button" style="margin-top:10px">Request time off</button></div>${isStaffLogin ? "" : `-->`}
+    ${isStaffLogin ? `<button class="btn" id="sh-out" type="button">Sign out</button>` : ""}`;
   $("page").querySelectorAll("[data-shd]").forEach((b) => (b.onclick = () => { shDay = +b.dataset.shd; renderStaffHome(); }));
   $("page").querySelectorAll("[data-mine]").forEach((b) => (b.onclick = async () => {
     const x = out[+b.dataset.mine]; await loadSchedule(x.c);
     blockScreen(x.c, (sched[x.plan] || [])[x.i] || x.it, d, () => renderStaffHome(), "log");
   }));
-  $("sh-out").onclick = () => signOut(auth);
-  $("to-open").onclick = () => {
+  if ($("sh-out")) $("sh-out").onclick = () => signOut(auth);
+  if ($("to-open")) $("to-open").onclick = () => {
     $("to-box").innerHTML = timeOffFormHTML(myClients.length > 1 ? `<p class="small">This goes to the supervisor for each person you work with.</p>` : "");
     wireTimeOff(async (r) => {
       const id = "t" + Date.now().toString(36);
@@ -816,7 +844,7 @@ function drawStaffing(client) {
   $("page").innerHTML = `
     <div class="card now-card">
       <h2>On right now</h2>
-      ${now.length ? now.map((it) => `<button type="button" class="now-row tap-row" data-mode="ro" data-blk="${esc(it._plan)}|${it._i}|${dateKey(new Date())}"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}<span class="chev">›</span></button>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
+      ${now.length ? now.map((it) => `<button type="button" class="now-row tap-row" data-mode="${isStaff({ name: myName() }, coverOf(it).who) ? "log" : "ro"}" data-blk="${esc(it._plan)}|${it._i}|${dateKey(new Date())}"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}<span class="chev">›</span></button>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
     </div>
     <div class="card">
       <h2>Who's working</h2>
@@ -1109,6 +1137,12 @@ async function renderGoals(client) {
     });
   }));
   // each day's trials for each task
+  // When more than one person took data on the same shift, count the scheduled person's data (the others are for comparing)
+  const pick = {};
+  logs.forEach((l) => { const k = l.date + "|" + l.block, it = list.find((x) => bKey(x) === l.block), cw = it ? coverOf(it).who : "";
+    const isSched = cw && isStaff({ name: l.who || "" }, cw);
+    if (!pick[k] || (isSched && !pick[k].s)) pick[k] = { l, s: isSched }; });
+  logs = Object.values(pick).map((x) => x.l);
   const byTask = {};
   logs.forEach((l) => (l.marks || []).forEach((m) => { if (m.m !== "done" && m.m !== "skip") return;
     ((byTask[m.t] = byTask[m.t] || {})[l.date] = byTask[m.t][l.date] || []).push({ ok: m.m === "done", p: m.p || "" }); }));

@@ -357,3 +357,9 @@ button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
 .sw-block.dim { opacity: .35; }
 .staff-open.hi { color: var(--sky-dark); text-decoration: underline; }
 .sw-block.off { background: #fde2df; border-color: #e7a59d; color: var(--error); }
+.cmp-wrap { overflow-x: auto; }
+.cmp { border-collapse: collapse; width: 100%; font-size: .88rem; }
+.cmp th, .cmp td { border-top: 1px solid var(--line); padding: 8px 6px; text-align: center; }
+.cmp td:first-child, .cmp th:first-child { text-align: left; }
+.cmp tr.diff td { background: #fff6d6; }
+.mine-card { background: #eef4ff; border-color: var(--sky); }
