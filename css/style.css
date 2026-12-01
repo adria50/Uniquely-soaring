@@ -356,3 +356,4 @@ button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
 .sw-block.hi { background: var(--sky); border-color: var(--sky); color: #fff; }
 .sw-block.dim { opacity: .35; }
 .staff-open.hi { color: var(--sky-dark); text-decoration: underline; }
+.sw-block.off { background: #fde2df; border-color: #e7a59d; color: var(--error); }

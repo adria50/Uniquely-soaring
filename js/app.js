@@ -266,6 +266,22 @@ function drawSupEditor(client, tab, all, flex) {
     catch (err) { $("fx-msg").textContent = "Didn't save."; $("fx-msg").className = "small error"; }
   };
 }
+async function drawSupOff(tab) {
+  const box = $("sup-off"); if (!box) return;
+  const path = ["clients", "SUP", "people", tab.id, "timeoff"], mine = me.supTab === tab.id;
+  const list = (await loadTimeOff(path)).filter((r) => r.status === "pending" || (r.to || r.from) >= todayKey()).sort((a, b) => (a.from < b.from ? -1 : 1));
+  if (!mine && !me.admin) { box.remove(); return; }
+  box.innerHTML = `<h2>Time off</h2>${list.map((r) => toRow(r, me.admin)).join("") || `<p class="muted small">No requests.</p>`}
+    ${mine || me.admin ? `<button class="btn" id="to-open" type="button" style="margin-top:10px">Request time off${me.admin && !mine ? " for " + esc(tab.name) : ""}</button>` : ""}`;
+  box.querySelectorAll("[data-toyes],[data-tono]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true; const id = b.dataset.toyes || b.dataset.tono;
+    try { await updateDoc(doc(db, ...path, id), { status: b.dataset.toyes ? "approved" : "denied", decidedBy: me.user.email, decidedAt: Date.now() }); drawSupOff(tab); } catch (e) { b.disabled = false; }
+  }));
+  if ($("to-open")) $("to-open").onclick = () => {
+    box.innerHTML = timeOffFormHTML();
+    wireTimeOff(async (r) => { await setDoc(doc(db, ...path, "t" + Date.now().toString(36)), { ...r, who: (REVIEWS[tab.supervises] || {}).with || tab.name }); drawSupOff(tab); }, () => drawSupOff(tab));
+  };
+}
 async function drawSupHelp(tab) {
   const box = $("sup-help"); if (!box) return;
   const r = REVIEWS[tab.supervises] || {}, who = r.with || tab.name;
@@ -282,7 +298,9 @@ async function renderSupTab(client, tab) {
       <p class="muted">${tab.supervises ? "Supervises Client: " + esc(tab.supervises) : "Not hired yet"}</p>
       ${me.admin && tab.supervises ? `<div id="sup-help"></div>` : ""}</div>
     <div class="card"><h2>Schedule</h2><div id="sup-sched"><p class="muted">Loading…</p></div></div>
+    <div class="card" id="sup-off"></div>
     <div id="sup-todo"></div>`;
+  drawSupOff(tab);
   // Adria only: what this supervisor asked to be shown how to do (from the client's To-do "Show me how")
   if (me.admin && tab.supervises) drawSupHelp(tab);
   // their to-do list (re-uses the To-do page, saved under this supervisor)
@@ -472,6 +490,7 @@ async function loadSchedule(client) {
   ]);
   upcoming = (up && up.exists() && up.data().list) || [];
   await loadBlockLogs(client);
+  const timeoff = await loadTimeOff(["clients", client.id, "timeoff"]);
   const fixEnd = (list) => list.map((it) => it.tasks && it.tasks.length ? { ...it, e: it.tasks.reduce((m, t) => (mins(t.e) > mins(m) ? t.e : m), it.e) } : it);
   plans = {};
   [pa, pb].forEach((x) => { if (x && x.exists()) { const v = x.data(); Object.entries(v.plans || {}).forEach(([k, p]) => (plans[k] = { ...p, opts: v.opts || [] })); } });
@@ -479,7 +498,8 @@ async function loadSchedule(client) {
     current: fixEnd(cur.exists() ? cur.data().items || [] : []).map((it, i) => ({ ...it, _plan: "current", _i: i })),
     sdp: fixEnd(sdp.exists() ? sdp.data().items || [] : []).map((it, i) => ({ ...it, _plan: "sdp", _i: i })),
     switchDate: top.exists() ? top.data().switchDate || null : null,
-    staff: staff.docs.map((d) => d.data())
+    staff: staff.docs.map((d) => d.data()),
+    timeoff
   };
 }
 const planFor = (date) => (sched.switchDate && dateKey(date) >= sched.switchDate && sched.sdp.length ? "sdp" : "current");
@@ -687,6 +707,42 @@ async function blockScreen(client, it, date, back, mode = "plan") {
   if (mode === "plan") drawPlan(); else drawLog();
 }
 
+// ---------------- Time off ----------------
+// Requests live at clients/<client>/timeoff (staff) or clients/SUP/people/<tab>/timeoff (supervisors).
+const toRange = (r) => { const a = niceDate(r.from), b = r.to && r.to !== r.from ? " – " + niceDate(r.to) : "";
+  return a + b + (r.allDay === false && r.s ? ` · ${fmtHM(r.s)}–${fmtHM(r.e)}` : " · all day"); };
+function offFor(list, who, date, it) {
+  const dk = dateKey(date);
+  return (list || []).find((r) => r.status === "approved" && dk >= r.from && dk <= (r.to || r.from) && isStaff({ name: r.who }, who) &&
+    (r.allDay !== false || !it || !it.s || (mins(it.s) < mins(r.e) && mins(r.s) < (it.e === "24:00" ? 1440 : mins(it.e)))));
+}
+function timeOffFormHTML(extra = "") {
+  const t = todayKey();
+  return `<form id="to-form" class="edit-form"><h3>Request time off</h3>${extra}
+    <div class="add-row"><label class="due-label">From <input id="to-from" type="date" value="${t}" required></label><label class="due-label">To <input id="to-to" type="date" value="${t}"></label></div>
+    <label class="pick" style="margin-top:10px"><input type="checkbox" id="to-all" checked> All day</label>
+    <div class="add-row" id="to-times" hidden><label class="due-label">From <input id="to-s" type="time" value="09:00"></label><label class="due-label">To <input id="to-e" type="time" value="13:00"></label></div>
+    <label for="to-why">Reason (optional)</label><input id="to-why" placeholder="Appointment, vacation…">
+    <div class="add-row"><button class="btn" type="button" id="to-cancel">Cancel</button><button class="btn primary" type="submit">Send request</button></div>
+    <div id="to-msg" class="small error" role="status"></div></form>`;
+}
+function wireTimeOff(onSend, onCancel) {
+  $("to-all").onchange = () => { $("to-times").hidden = $("to-all").checked; };
+  $("to-cancel").onclick = onCancel;
+  $("to-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const from = $("to-from").value, to = $("to-to").value || from, allDay = $("to-all").checked;
+    if (!from) return ($("to-msg").textContent = "Pick a date.");
+    if (to < from) return ($("to-msg").textContent = "The end date is before the start date.");
+    const r = { from, to, allDay, ...(allDay ? {} : { s: $("to-s").value, e: $("to-e").value }), reason: $("to-why").value.trim(), status: "pending", by: me.user.email, at: Date.now() };
+    try { await onSend(r); } catch (err) { $("to-msg").textContent = "Didn't send. Check your connection."; }
+  };
+}
+const toRow = (r, canDecide) => `<div class="block-row"><div class="block-main"><b>${esc(r.who)}</b> <span class="small">${esc(toRange(r))}</span>${r.reason ? `<div class="muted small">${esc(r.reason)}</div>` : ""}</div>
+  ${r.status === "pending" ? (canDecide ? `<button class="btn small" type="button" data-toyes="${esc(r.id)}">Approve</button><button class="link del" type="button" data-tono="${esc(r.id)}">Deny</button>` : `<span class="who prog">Waiting</span>`)
+    : r.status === "approved" ? `<span class="who staff">Approved</span>` : `<span class="who gap">Denied</span>`}</div>`;
+async function loadTimeOff(path) { try { return (await getDocs(collection(db, ...path))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return []; } }
+
 // ---------------- Direct staff: my shifts ----------------
 let shDay = 0;
 async function renderStaffHome() {
@@ -694,10 +750,11 @@ async function renderStaffHome() {
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + shDay);
   const mine = (who) => { if (!who) return false; if (isStaff({ name: me.staffName }, who)) return true; return sched.staff.some((r) => isStaff(r, me.staffName) && isStaff(r, who)); };
-  const out = [];
+  const out = [], myOff = [], myClients = me.clients.filter((x) => x.id !== "SUP");
   try {
-    for (const c of me.clients.filter((x) => x.id !== "SUP")) {
+    for (const c of myClients) {
       await loadSchedule(c);
+      (sched.timeoff || []).filter((r) => r.by === me.user.email && ((r.to || r.from) >= todayKey() || r.status === "pending") && !myOff.some((x) => x.id === r.id)).forEach((r) => myOff.push(r));
       blocksFor(d).filter((it) => coverOf(it).kind !== "gap" && mine(coverOf(it).who)).forEach((it) => {
         const st = stepsOf(it, d), lg = logFor(it, d);
         out.push({ c, plan: it._plan, i: it._i, it, n: st.length, done: st.filter((x) => markOf(lg, x)).length });
@@ -710,13 +767,24 @@ async function renderStaffHome() {
     <p class="hint">${esc(d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}. Tap a shift to open its steps.</p>
     ${out.map((x, k) => `<button type="button" class="block-row tap-row" data-mine="${k}"><div class="block-time">${timeRange(x.it) || "Any time"}</div>
       <div class="block-main"><b>${esc(x.it.t)}</b><div class="muted small">${esc(shortLabel(x.c.label))}${x.n ? ` · ${x.done} of ${x.n} steps marked` : ""}</div></div>${x.n && x.done === x.n ? `<span class="who staff">Done ✓</span>` : ""}<span class="chev">›</span></button>`).join("") || `<p class="muted">No shifts this day.</p>`}
-    </div><button class="btn" id="sh-out" type="button">Sign out</button>`;
+    </div>
+    <div class="card" id="to-box"><h2>Time off</h2>${myOff.map((r) => toRow(r, false)).join("") || `<p class="muted small">No requests.</p>`}
+      <button class="btn" id="to-open" type="button" style="margin-top:10px">Request time off</button></div>
+    <button class="btn" id="sh-out" type="button">Sign out</button>`;
   $("page").querySelectorAll("[data-shd]").forEach((b) => (b.onclick = () => { shDay = +b.dataset.shd; renderStaffHome(); }));
   $("page").querySelectorAll("[data-mine]").forEach((b) => (b.onclick = async () => {
     const x = out[+b.dataset.mine]; await loadSchedule(x.c);
     blockScreen(x.c, (sched[x.plan] || [])[x.i] || x.it, d, () => renderStaffHome(), "log");
   }));
   $("sh-out").onclick = () => signOut(auth);
+  $("to-open").onclick = () => {
+    $("to-box").innerHTML = timeOffFormHTML(myClients.length > 1 ? `<p class="small">This goes to the supervisor for each person you work with.</p>` : "");
+    wireTimeOff(async (r) => {
+      const id = "t" + Date.now().toString(36);
+      for (const c of myClients) await setDoc(doc(db, "clients", c.id, "timeoff", id), { ...r, who: me.staffName });
+      renderStaffHome();
+    }, () => renderStaffHome());
+  };
 }
 
 // ---------------- Page 2: Staffing ----------------
@@ -754,7 +822,7 @@ function drawStaffing(client) {
       <h2>Who's working</h2>
       <div class="days">${dayBtns}</div>
       <p class="hint">${DAYS[day.getDay()]}, ${day.toLocaleDateString(undefined, { month: "long", day: "numeric" })} · ${plan === "sdp" ? "SDP plan" : "Current schedule"}${sw ? (plan === "sdp" ? ` (since ${swNice})` : ` (SDP plan starts ${swNice})`) : ""}</p>
-      ${whoList(blocks, client.id)}
+      ${whoList(blocks, client.id, day)}
     </div>
     <div class="card" id="staff-week">${staffWeekHTML(client.id)}</div>
     <div class="card">
@@ -768,6 +836,13 @@ function drawStaffing(client) {
         ${s.offTime ? `<div class="small"><span class="muted">Off:</span> ${esc(s.offTime)}</div>` : ""}</div></div>`).join("") || `<p class="muted">No staff added yet.</p>`}
       <p class="hint" style="margin-top:12px">Rules: no one works more than 8 hours a day, 40 hours a week, or 7 days in a row.</p>
     </div>`;
+  const canDecide = me.admin || (supFor(client.id) && me.supTab === supFor(client.id).id);
+  const tl = (sched.timeoff || []).filter((r) => r.status === "pending" || (r.to || r.from) >= todayKey()).sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1) || (a.from < b.from ? -1 : 1));
+  $("page").insertAdjacentHTML("beforeend", `<div class="card"><h2>Time off</h2>${tl.map((r) => toRow(r, canDecide)).join("") || `<p class="muted small">No requests.</p>`}</div>`);
+  $("page").querySelectorAll("[data-toyes],[data-tono]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true; const id = b.dataset.toyes || b.dataset.tono;
+    try { await updateDoc(doc(db, "clients", client.id, "timeoff", id), { status: b.dataset.toyes ? "approved" : "denied", decidedBy: me.user.email, decidedAt: Date.now() }); await loadSchedule(client); drawStaffing(client); } catch (e) { b.disabled = false; }
+  }));
   $("page").insertAdjacentHTML("beforeend", hoursCheck() + editBtn("ed-staff", "Edit staff"));
   $("ed-staff").onclick = () => { edStaff = null; staffEditor(client); };
   $("page").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { staffDay = +b.dataset.day; drawStaffing(client); }));
@@ -815,7 +890,7 @@ function calKind(it, clientId) {
   return c ? "pa" : "prog";
 }
 // Who's working: for each time, the service, the person and who they work through. No colors, no activities.
-function whoList(blocks, clientId) {
+function whoList(blocks, clientId, day = new Date()) {
   const rows = blocks.filter((it) => calKind(it, clientId) !== "free").map((it) => {
     const cv = coverOf(it), c = it.cover || "";
     let svc = cv.svc || "", who = cv.who;
@@ -823,6 +898,9 @@ function whoList(blocks, clientId) {
     else if (cv.kind === "program") { svc = it.t; who = ""; }
     else if (!svc) { if (/respite/i.test(c)) { svc = "Respite"; who = cv.kind === "gap" ? cv.who : (it.who || ""); } else svc = cv.kind === "you" ? "No service yet" : it.t; }
     if (cv.kind === "gap") who = cv.who === "No one yet" ? "Not covered" : cv.who + " covers";
+    const off = cv.kind === "staff" && offFor(sched.timeoff, cv.who, day, it);
+    if (off) return `<div class="who-row is-gap"><div class="block-time">${timeRange(it) || "Any time"}</div><div class="who-svc">${esc(SVC_SHORT(svc))}</div>
+      <div class="who-name"><b>${esc(who)} is off</b><div class="small error">Needs someone to cover</div></div></div>`;
     const st = sched.staff.find((x) => who && (x.name === who || x.name.split(" ")[0] === who.split(" ")[0] || (x.name.match(/\((\w+)\)/) || [])[1] === who));
     const through = st && st.agencies && st.agencies.length ? st.agencies.join(", ") : "";
     return `<div class="who-row${cv.kind === "gap" ? " is-gap" : ""}"><div class="block-time">${timeRange(it) || "Any time"}</div>
@@ -1528,8 +1606,8 @@ function staffWeekHTML(clientId) {
     const lanes = []; list.forEach((x) => { let l = lanes.findIndex((end) => end <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.l = l; });
     const n = Math.max(1, lanes.length);
     return `<div class="g-col"><div class="g-head">${DAYS[d.getDay()].slice(0, 3)}<small>${d.getMonth() + 1}/${d.getDate()}</small></div><div class="g-body" style="height:${span * H}px">${list.map(({ it, a, b, l }) => {
-      const r = recOf(coverOf(it).who), hi = staffHi && r && r.id === staffHi, dim = staffHi && !hi;
-      return `<button type="button" class="g-block sw-block${hi ? " hi" : ""}${dim ? " dim" : ""}" data-shift="${it._plan}|${it._i}" style="top:${(a - top) / 60 * H}px;height:${Math.max(18, (b - a) / 60 * H - 2)}px;left:calc(${l * 100 / n}% + 1px);width:calc(${100 / n}% - 2px);right:auto"><b>${esc(nickOf(r))}</b><span>${esc(SVC_SHORT(coverOf(it).svc || it.t))}</span></button>`; }).join("")}</div></div>`; }).join("");
+      const r = recOf(coverOf(it).who), hi = staffHi && r && r.id === staffHi, dim = staffHi && !hi, off = offFor(sched.timeoff, coverOf(it).who, d, it);
+      return `<button type="button" class="g-block sw-block${hi ? " hi" : ""}${dim ? " dim" : ""}${off ? " off" : ""}" data-shift="${it._plan}|${it._i}" style="top:${(a - top) / 60 * H}px;height:${Math.max(18, (b - a) / 60 * H - 2)}px;left:calc(${l * 100 / n}% + 1px);width:calc(${100 / n}% - 2px);right:auto"><b>${esc(nickOf(r))}${off ? " · OFF" : ""}</b><span>${esc(SVC_SHORT(coverOf(it).svc || it.t))}</span></button>`; }).join("")}</div></div>`; }).join("");
   return `<div class="week-nav"><button class="day" data-swk="-1" aria-label="Previous week">‹</button><h2>Staff week · ${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-swk="1" aria-label="Next week">›</button></div>
     <div class="grid-wrap"><div class="g-hours"><div class="g-head"></div><div class="g-body" style="height:${span * H}px">${hours}</div></div>${cols}</div>
     <p class="hint" style="margin-top:8px">Tap a shift to change it.</p>`;
