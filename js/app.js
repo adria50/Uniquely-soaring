@@ -545,13 +545,13 @@ function wireBlocks(client, back) {
     const [plan, i, dk] = b.dataset.blk.split("|");
     const it = (sched[plan] || [])[+i]; if (!it) return;
     const [y, m, d] = dk.split("-").map(Number);
-    blockScreen(client, it, new Date(y, m - 1, d), back);
+    blockScreen(client, it, new Date(y, m - 1, d), back, b.dataset.ro === "1");
   }));
 }
 let stepEdit = false;
 // Steps = the block's locked steps (every day) + what was added today from the skill list.
 // 🔒 keeps a step in this block every day. 🔓 means today only.
-async function blockScreen(client, it, date, back) {
+async function blockScreen(client, it, date, back, ro = false) {
   stopLive();
   window.scrollTo({ top: 0 });
   const dk = dateKey(date), day = date.getDay(), id = bDocId(dk, it), ref = doc(db, "clients", client.id, "sessions", id);
@@ -695,6 +695,14 @@ async function blockScreen(client, it, date, back) {
     }
   }
   draw();
+  if (ro) lockDown();
+  function lockDown() {
+    $("page").insertAdjacentHTML("afterbegin", `<p class="hint ro-note">View only. This shows what's happening right now.</p>`);
+    $("page").querySelectorAll("button, select, input, textarea").forEach((el) => { if (el.id !== "blk-back") el.disabled = true; });
+    ["stp-edit", "blk-save"].forEach((x) => $(x) && $(x).remove());
+    $("page").querySelectorAll(".lock, .link.del").forEach((el) => el.remove());
+    const sk = [...$("page").querySelectorAll(".card h2")].find((h) => h.textContent === "Skill list"); if (sk) sk.closest(".card").remove();
+  }
 }
 
 // ---------------- Page 2: Staffing ----------------
@@ -726,16 +734,13 @@ function drawStaffing(client) {
   $("page").innerHTML = `
     <div class="card now-card">
       <h2>On right now</h2>
-      ${now.length ? now.map((it) => `<div class="now-row"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}${progBtn(it, new Date())}</div>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
+      ${now.length ? now.map((it) => `<div class="now-row"><div><b>${esc(blockTitle(it, new Date()))}</b><div class="muted small">${timeRange(it)}</div></div>${whoChip(it)}${progBtn(it, new Date()).replace("data-blk=", me.admin ? "data-blk=" : "data-ro=\"1\" data-blk=")}</div>`).join("") : `<p class="muted">Nothing scheduled right now.</p>`}
     </div>
     <div class="card">
       <h2>Who's working</h2>
       <div class="days">${dayBtns}</div>
       <p class="hint">${DAYS[day.getDay()]}, ${day.toLocaleDateString(undefined, { month: "long", day: "numeric" })} · ${plan === "sdp" ? "SDP plan" : "Current schedule"}${sw ? (plan === "sdp" ? ` (since ${swNice})` : ` (SDP plan starts ${swNice})`) : ""}</p>
-      ${blocks.map((it) => `<div class="block-row${coverOf(it).kind === "gap" ? " is-gap" : ""}">
-        <div class="block-time">${timeRange(it) || "Any time"}</div>
-        <div class="block-main"><div><b>${esc(blockTitle(it, day))}</b></div>${pickNote(it, day) ? `<div class="muted small">${esc(pickNote(it, day))}</div>` : ""}</div>
-        ${whoChip(it)}${progBtn(it, day)}</div>`).join("") || `<p class="muted">Nothing scheduled.</p>`}
+      ${blocks.length ? dayGridHTML(day, client.id) : `<p class="muted">Nothing scheduled.</p>`}
     </div>
     <div class="card">
       <h2>Staff</h2>
@@ -789,6 +794,33 @@ function calKind(it, clientId) {
   if (/school|day program|internship|ethos|pawa|basketball/i.test(t)) return "prog";
   if (/personal assistance|\bPA\b/i.test(both)) return "pa";
   return c ? "pa" : "prog";
+}
+// One day, like the week view: each block says the service and who's working
+const SVC_SHORT = (svc) => /personal assistance|^PA$/i.test(svc) ? "P.A." : svc;
+function dayGridHTML(d, clientId) {
+  const H = 34;
+  const pieces = [];
+  blocksFor(d).forEach((it) => { if (!it.s) return; const s = mins(it.s), e = it.e === "24:00" ? 1440 : mins(it.e); pieces.push([s, e > s ? e : 1440, it]); });
+  const prev = new Date(d); prev.setDate(prev.getDate() - 1);
+  blocksFor(prev).forEach((it) => { if (it.s && it.e !== "24:00" && mins(it.e) <= mins(it.s) && mins(it.e) > 0) pieces.push([0, mins(it.e), it]); });
+  const gaps = []; let at = 0;
+  pieces.slice().sort((a, b) => a[0] - b[0]).forEach(([s, e]) => { if (s > at) gaps.push([at, s]); at = Math.max(at, e); });
+  if (at < 1440) gaps.push([at, 1440]);
+  const used = new Set();
+  const box = (s, e, k, top, sub) => { used.add(k);
+    return `<div class="g-block d-block" style="top:${s / 60 * H}px;height:${Math.max(16, (e - s) / 60 * H - 2)}px;background:${CAL[k][1]};color:${CAL[k][2]}"><b>${esc(top)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}<em>${fmtHM(String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"))}–${fmtHM(String(Math.floor(e / 60) % 24).padStart(2, "0") + ":" + String(e % 60).padStart(2, "0"))}</em></div>`; };
+  const bl = pieces.map(([s, e, it]) => {
+    const k = calKind(it, clientId), cv = coverOf(it);
+    let top;
+    if (cv.kind === "gap") top = `${it.t} · ${cv.who === "No one yet" ? "not covered" : cv.who + " covers"}`;
+    else if (cv.svc) top = `${SVC_SHORT(cv.svc)} · ${cv.who}`;
+    else if (cv.kind === "program" || k === "free") top = it.t;
+    else top = cv.who === it.t || it.t.includes(cv.who) ? it.t : `${it.t} · ${cv.who}`;
+    return box(s, e, k, top, cv.svc || cv.kind === "gap" ? it.t : "");
+  }).join("") + gaps.filter(([s, e]) => e - s >= 15).map(([s, e]) => box(s, e, "gap", "Not scheduled", "")).join("");
+  const hours = Array.from({ length: 25 }, (_, h) => `<div class="g-line" style="top:${h * H}px"></div>${h < 24 ? `<div class="g-hr" style="top:${h * H}px">${(h % 12) || 12}${h < 12 ? "a" : "p"}</div>` : ""}`).join("");
+  const legend = Object.keys(CAL).filter((k) => used.has(k)).map((k) => `<span class="cal-key"><i style="background:${CAL[k][1]};border-color:${CAL[k][2]}"></i>${CAL[k][0]}</span>`).join("");
+  return `<div class="grid-wrap day-grid"><div class="g-hours"><div class="g-body" style="height:${24 * H}px">${hours}</div></div><div class="g-col"><div class="g-body" style="height:${24 * H}px">${bl}</div></div></div><div class="legend">${legend}</div>`;
 }
 function gridHTML(days, clientId) {
   const H = 22; // px per hour
