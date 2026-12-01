@@ -299,3 +299,8 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 .skill-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .skill-row.is-on span { font-weight: 600; }
 .skill-row .btn.small { min-height: 36px; padding: 0 14px; }
+.stp-line { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.stp-line .stp-row { border-top: 0; flex: 1; }
+.lock { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 1.1rem; opacity: .55; }
+.lock.on { opacity: 1; background: #eef4ff; border-color: var(--sky); }
+.stp-line .link.del { flex: none; font-size: 1.1rem; padding: 0 6px; }
