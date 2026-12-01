@@ -747,7 +747,7 @@ function drawStaffing(client) {
     <div class="card">
       <h2>Staff</h2>
       ${sched.staff.map((s) => `<div class="staff-row">
-        <div><b>${esc(s.name)}</b>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
+        <div><button class="link staff-open" type="button" data-sopen="${esc(s.id)}"><b>${esc(s.name)}</b> ›</button>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
         ${s.contact ? `<div class="small"><a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></div>` : ""}</div>
         <div class="staff-hours">${(shiftsOf(s, planFor(day)).map((it) => `<div class="small">${esc(shiftText(it))}</div>`).join("")) || `<div class="small muted">No shifts yet.</div>`}
         ${s.target ? `<div class="small"><span class="muted">Goal:</span> ${esc(s.target)}</div>` : ""}
@@ -758,6 +758,7 @@ function drawStaffing(client) {
   $("ed-staff").onclick = () => { edStaff = null; staffEditor(client); };
   $("page").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { staffDay = +b.dataset.day; drawStaffing(client); }));
   wireBlocks(client, () => drawStaffing(client));
+  $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { staffWk = 0; staffScreen(client, sched.staff.find((x) => x.id === b.dataset.sopen)); }));
 }
 
 // ---------------- Page 3: Schedule ----------------
@@ -1422,6 +1423,42 @@ function shiftsOf(rec, plan) { return (sched[plan] || []).filter((it) => { const
 const dayList = (d) => { const o = [1, 2, 3, 4, 5, 6, 0].filter((x) => (d || []).includes(x)); return o.length === 5 && !o.includes(0) && !o.includes(6) ? "Mon–Fri" : o.map((x) => DAYS[x].slice(0, 3)).join(", "); };
 const shiftText = (it) => `${SVC_SHORT((coverOf(it).svc) || it.t)} · ${dayList(it.d)} · ${timeRange(it) || "any time"}${it.w ? " · week " + it.w.join(", ") : ""}`;
 let edReturn = null, edPrefill = null;
+// One staff member's week: their shifts as blocks, Mon–Sun
+let staffWk = 0;
+function staffScreen(client, rec) {
+  if (!rec) return drawStaffing(client);
+  window.scrollTo({ top: 0 });
+  const ws = weekStart(staffWk), days = Array.from({ length: 7 }, (_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return d; });
+  const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const H = 22; let total = 0, first = 24 * 60, last = 0;
+  const per = days.map((d) => blocksFor(d).filter((it) => it.s && coverOf(it).kind !== "gap" && isStaff(rec, coverOf(it).who)));
+  per.flat().forEach((it) => { const a = mins(it.s), b = it.e === "24:00" ? 1440 : mins(it.e); first = Math.min(first, a); last = Math.max(last, b > a ? b : 1440); });
+  per.forEach((l) => l.forEach((it) => { const a = mins(it.s), b = it.e === "24:00" ? 1440 : mins(it.e); total += b > a ? b - a : 1440 - a + b; }));
+  const top = per.flat().length ? Math.max(0, Math.floor(first / 60) - 1) * 60 : 6 * 60, bot = per.flat().length ? Math.min(1440, Math.ceil(last / 60) * 60 + 60) : 22 * 60;
+  const span = (bot - top) / 60;
+  const hours = Array.from({ length: span + 1 }, (_, h) => { const hh = top / 60 + h; return `<div class="g-line" style="top:${h * H}px"></div>${h < span ? `<div class="g-hr" style="top:${h * H}px">${(hh % 12) || 12}${hh < 12 || hh === 24 ? "a" : "p"}</div>` : ""}`; }).join("");
+  const cols = days.map((d, i) => `<div class="g-col"><div class="g-head">${DAYS[d.getDay()].slice(0, 3)}<small>${d.getMonth() + 1}/${d.getDate()}</small></div><div class="g-body" style="height:${span * H}px">${per[i].map((it) => {
+    const a = mins(it.s), b0 = it.e === "24:00" ? 1440 : mins(it.e), b = b0 > a ? b0 : 1440;
+    return `<button type="button" class="g-block sh-block" data-shed="${it._plan}|${it._i}" style="top:${(a - top) / 60 * H}px;height:${Math.max(16, (b - a) / 60 * H - 2)}px"><b>${esc(SVC_SHORT(coverOf(it).svc || it.t))}</b><span>${esc(fmtHM(it.s))}–${esc(fmtHM(it.e))}</span></button>`; }).join("")}</div></div>`).join("");
+  const h = Math.round(total / 6) / 10;
+  $("page").innerHTML = `
+    <div class="card blk-head"><button class="link" id="sw-back" type="button">‹ Back</button>
+      <h2>${esc(rec.name)}</h2>
+      ${rec.agencies && rec.agencies.length ? `<p class="muted">Through ${esc(rec.agencies.join(", "))}</p>` : ""}
+      ${rec.contact ? `<p class="small"><a href="mailto:${esc(rec.contact)}">${esc(rec.contact)}</a></p>` : ""}
+      <p class="small${h > 40 ? " error" : ""}"><b>${h} hrs</b> this week${h > 40 ? " · over 40" : ""}</p></div>
+    <div class="card">
+      <div class="week-nav"><button class="day" data-swk="-1" aria-label="Previous week">‹</button><h2>${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-swk="1" aria-label="Next week">›</button></div>
+      <div class="grid-wrap"><div class="g-hours"><div class="g-head"></div><div class="g-body" style="height:${span * H}px">${hours}</div></div>${cols}</div>
+      <p class="hint" style="margin-top:10px">Tap a shift to change it.</p>
+      <button class="btn small" id="sw-add" type="button" style="margin-top:6px">+ Add a shift</button>
+    </div>`;
+  const back = () => loadSchedule(client).then(() => staffScreen(client, rec));
+  $("sw-back").onclick = () => drawStaffing(client);
+  $("page").querySelectorAll("[data-swk]").forEach((b) => (b.onclick = () => { staffWk += +b.dataset.swk; staffScreen(client, rec); }));
+  $("page").querySelectorAll("[data-shed]").forEach((b) => (b.onclick = () => { const [pl, i] = b.dataset.shed.split("|"); edPlan = pl; edItem = +i; edReturn = () => staffScreen(client, rec); scheduleEditor(client); window.scrollTo({ top: 0 }); }));
+  $("sw-add").onclick = () => { edPlan = planFor(days[0]); edItem = -1; edPrefill = { cover: " · " + nickOf(rec) }; edReturn = () => staffScreen(client, rec); scheduleEditor(client); window.scrollTo({ top: 0 }); };
+}
 // ---------- Staff editor ----------
 let edStaff = null; // null, id, or "new"
 async function staffEditor(client) {
