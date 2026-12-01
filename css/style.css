@@ -294,3 +294,8 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 .stp-t { flex: 1; font-size: 1rem; }
 .look-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .look-row .ok { color: var(--ok); }
+.skill-grp { border-top: 1px solid var(--line); padding: 10px 0; }
+.skill-grp summary { font-weight: 700; cursor: pointer; }
+.skill-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.skill-row.is-on span { font-weight: 600; }
+.skill-row .btn.small { min-height: 36px; padding: 0 14px; }

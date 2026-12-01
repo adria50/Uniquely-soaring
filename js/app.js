@@ -522,6 +522,8 @@ async function blockScreen(client, it, date, back) {
   stopLive();
   window.scrollTo({ top: 0 });
   const dk = dateKey(date), id = bDocId(dk, it), ref = doc(db, "clients", client.id, "sessions", id);
+  let skillGroups = [];
+  try { const g = await getDoc(doc(db, "clients", client.id, "info", "goals")); skillGroups = (g.exists() && g.data().groups) || []; } catch (e) {}
   const steps = stepsOf(it, date), cv = coverOf(it);
   let log = logFor(it, date) || { marks: [], note: "", who: "" };
   const nice = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -531,10 +533,6 @@ async function blockScreen(client, it, date, back) {
   // Look back: the last 30 days this block happened
   const past = [];
   for (let k = 0; k < 30; k++) { const d0 = new Date(date); d0.setDate(d0.getDate() - k); if (applies(it, d0)) past.push(d0); }
-  const lookRows = steps.map((s) => {
-    let ok = 0, sk = 0; past.forEach((d0) => { const m = markOf(logFor(it, d0), s); if (m === "done") ok++; else if (m === "skip") sk++; });
-    return `<div class="look-row"><span>${esc(s)}</span><span class="small"><b class="ok">✓ ${ok}</b> · <span class="muted">skipped ${sk}</span> · <span class="muted">not marked ${past.length - ok - sk}</span></span></div>`;
-  }).join("");
   const notes = past.map((d0) => ({ d0, l: logFor(it, d0) })).filter((x) => x.l && (x.l.note || "").trim() && dateKey(x.d0) !== dk).slice(0, 8);
   $("page").innerHTML = `
     <div class="card blk-head">
@@ -565,14 +563,37 @@ async function blockScreen(client, it, date, back) {
       <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button>
       <div id="blk-msg" class="small" role="status"></div>
     </div>
-    ${steps.length ? `<div class="card"><h2>Looking back</h2><p class="hint">The last ${past.length} times this happened (30 days).</p>${lookRows}</div>` : ""}
+    <div class="card" id="blk-skills">${skillsCard()}</div>
     ${notes.length ? `<div class="card"><h2>Earlier notes</h2>${notes.map(({ d0, l }) => `<div class="block-row"><div class="block-time">${esc(d0.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</div><div class="block-main">${l.who ? `<b>${esc(l.who)}</b> ` : ""}<span class="small">${esc(l.note)}</span></div></div>`).join("")}</div>` : ""}`;
+  const allSkills = skillGroups.flatMap((g) => (g.items || []).map((x) => ({ ...x, g: g.g })));
+  function skillsCard() {
+    const on = log.skills || [];
+    const worked = on.map((sid) => allSkills.find((x) => x.id === sid)).filter(Boolean);
+    return `<h2>Skills worked on</h2>
+      ${worked.length ? worked.map((x) => `<div class="skill-row is-on"><span>${esc(x.t)}</span><button class="link del" type="button" data-skoff="${esc(x.id)}">Take off</button></div>`).join("") : `<p class="muted">Nothing added yet. Tap Add next to a skill below.</p>`}
+      <h3 style="margin-top:16px">Skill list</h3>
+      ${skillGroups.length ? skillGroups.map((g) => { const left = (g.items || []).filter((x) => !on.includes(x.id));
+        return `<details class="skill-grp"${skillGroups.length === 1 ? " open" : ""}><summary>${esc(g.g)} <span class="muted small">${left.length}</span></summary>
+        ${left.map((x) => `<div class="skill-row"><span>${esc(x.t)}</span><button class="btn small" type="button" data-skon="${esc(x.id)}">+ Add</button></div>`).join("") || `<p class="muted small">All added.</p>`}</details>`; }).join("")
+        : `<p class="muted">No skill list yet.</p>`}`;
+  }
+  function wireSkills() {
+    const box = $("blk-skills"); if (!box) return;
+    box.querySelectorAll("[data-skon],[data-skoff]").forEach((b) => (b.onclick = async () => {
+      const on = (log.skills || []).slice(), sid = b.dataset.skon || b.dataset.skoff;
+      const next = b.dataset.skon ? on.concat(on.includes(sid) ? [] : [sid]) : on.filter((x) => x !== sid);
+      const open = [...box.querySelectorAll("details")].map((d) => d.open);
+      try { await save({ skills: next }); } catch (e) { return; }
+      box.innerHTML = skillsCard(); [...box.querySelectorAll("details")].forEach((d, k) => { if (open[k]) d.open = true; }); wireSkills();
+    }));
+  }
   const save = async (extra) => {
     log = { ...log, ...extra };
-    const data = { kind: "block", block: bKey(it), date: dk, marks: log.marks || [], note: log.note || "", who: log.who || "", by: me.user.email, byName: me.user.displayName || me.user.email, at: Date.now() };
+    const data = { kind: "block", block: bKey(it), date: dk, marks: log.marks || [], skills: log.skills || [], note: log.note || "", who: log.who || "", by: me.user.email, byName: me.user.displayName || me.user.email, at: Date.now() };
     await setDoc(ref, data); blockLogs[dk + "|" + bKey(it)] = { id, ...data };
   };
   $("blk-back").onclick = () => { stepEdit = false; back(); };
+  wireSkills();
   $("page").querySelectorAll("[data-stp]").forEach((b) => (b.onclick = async () => {
     const s = steps[+b.dataset.stp], cur = markOf(log, s), next = cur === "" ? "done" : cur === "done" ? "skip" : "";
     const marks = (log.marks || []).filter((x) => x.t !== s); if (next) marks.push({ t: s, m: next });
