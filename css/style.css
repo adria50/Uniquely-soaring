@@ -311,3 +311,4 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 .skill-head { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); text-align: left; }
 .skill-tasks { padding: 0 0 10px 12px; border-left: 3px solid #e3ecfb; }
 .skill-tasks .add-row input { flex: 1; min-width: 0; }
+.help-tag { display: inline-block; margin-top: 4px; font-size: .8rem; font-weight: 700; color: #8a5a00; background: #fff1bf; padding: 2px 8px; border-radius: 999px; }

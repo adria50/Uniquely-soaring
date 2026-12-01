@@ -328,12 +328,13 @@ function row(t, client) {
   const done = t.status === "done";
   return `<div class="todo-row" data-done="${done}">
     <button class="check" aria-label="${done ? "Mark not done" : "Mark done"}" data-act="toggle" data-id="${esc(t.id)}">${done ? "✓" : ""}</button>
-    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}</div>
+    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · on Adria's list</span>` : ""}</div>
     <select aria-label="Move" data-act="move" data-id="${esc(t.id)}">
       <option value="">⋯</option>
       ${t.status !== "todo" ? '<option value="todo">Move to To-do</option>' : ""}
       ${t.status !== "pending" ? '<option value="pending">Move to Pending</option>' : ""}
       ${t.status !== "done" ? '<option value="done">Mark done</option>' : ""}
+      ${!done && todoPath[0] === "clients" && todoPath[2] === "todos" && REVIEWS[client.id] && REVIEWS[client.id].with ? (t.help ? '<option value="nohelp">I\'ve got it now</option>' : '<option value="help">🙋 Show me how</option>') : ""}
       <option value="text">Change wording</option>
       <option value="due">Change due date</option>
       <option value="delete">Delete</option>
@@ -380,7 +381,12 @@ function drawTodo(client) {
     if (el.dataset.act === "toggle") el.onclick = () => updateDoc(ref, t.status === "done" ? { status: "todo", doneAt: null } : { status: "done", doneAt: Date.now() });
     else el.onchange = async () => {
       const v = el.value; el.value = "";
-      if (v === "delete") { if (confirm("Delete this to-do?")) await deleteDoc(ref); }
+      if (v === "help") {
+        await updateDoc(ref, { help: true });
+        await addSupTodo("third", `help-${client.id}-${t.id}`, `Admin meeting with ${REVIEWS[client.id].with}: show her how to do "${t.text}" (${shortLabel(client.label)})`);
+      }
+      else if (v === "nohelp") { await updateDoc(ref, { help: false }); updateDoc(doc(db, "clients", "SUP", "people", "third", "todos", `help-${client.id}-${t.id}`), { status: "done", doneAt: Date.now() }).catch(() => {}); }
+      else if (v === "delete") { if (confirm("Delete this to-do?")) await deleteDoc(ref); }
       else if (v === "text") { const t2 = prompt("Change the wording:", t.text); if (t2 !== null && t2.trim()) await updateDoc(ref, { text: t2.trim() }); }
       else if (v === "due") { const d = prompt("New due date (like 2026-12-04). Leave blank for none.", t.due || ""); if (d !== null) await updateDoc(ref, { due: /^\d{4}-\d{2}-\d{2}$/.test(d.trim()) ? d.trim() : null }); }
       else if (v === "done") await updateDoc(ref, { status: "done", doneAt: Date.now() });
@@ -954,6 +960,14 @@ async function adminSweep() {
       const s = await getDoc(doc(db, "clients", c.id, "info", "goals2"));
       for (const g of (s.exists() && s.data().goals) || []) if (needsLevel(g))
         await addSupTodo("third", `base-${c.id}-${g.id}`, `${c.id} · ${g.t}: Baseline month is done. Set the prompt level.`);
+    } catch (e) {}
+    // "Show me how" requests land on Adria's list (in case the supervisor couldn't add it)
+    try {
+      const r = REVIEWS[c.id];
+      if (r && r.with) for (const d of (await getDocs(collection(db, "clients", c.id, "todos"))).docs) {
+        const t = d.data(); if (t.help && t.status !== "done")
+          await addSupTodo("third", `help-${c.id}-${d.id}`, `Admin meeting with ${r.with}: show her how to do "${t.text}" (${c.id})`);
+      }
     } catch (e) {}
   }
   // Starting drafts (added once; if Adria deletes them they stay gone)
