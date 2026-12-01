@@ -600,6 +600,13 @@ async function blockScreen(client, it, date, back) {
       <div id="stp-msg" class="small" role="status"></div>
     </div>
     <div class="card">
+      <h2>Notes</h2>
+      <label for="blk-who">Who worked</label><input id="blk-who" value="${esc(log.who || (cv.kind === "gap" && cv.who === "No one yet" ? "" : cv.who))}">
+      <label for="blk-note">What happened</label><textarea id="blk-note" rows="5" placeholder="How it went, what was worked on, anything to remember">${esc(log.note || "")}</textarea>
+      <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button>
+      <div id="blk-msg" class="small" role="status"></div>
+    </div>
+    <div class="card">
       <h2>Skill list</h2>
       <p class="hint">Tap a skill to see its tasks. Tap + Add and the task moves up to Steps. Did something new? Type it in and tap + Add.</p>
       ${skillGroups.length ? skillGroups.map((g) => { 
@@ -609,13 +616,6 @@ async function blockScreen(client, it, date, back) {
           ${isOpen ? `<div class="skill-tasks">${ts.map((t) => `<div class="skill-row"><span>${esc(t)}</span>${names.has(t) ? `<span class="small ok">In steps ✓</span>` : `<button class="btn small" type="button" data-tadd="${esc(t)}">+ Add</button>`}</div>`).join("")}
             <form class="add-row" data-tnew="${esc(x.id)}"><input placeholder="What did they do? (like: Brushed teeth)" aria-label="New task under ${esc(x.t)}"><button class="btn small" type="submit">+ Add</button></form></div>` : ""}</div>`; }).join("")}</details>`; }).join("")
         : `<p class="muted">No skill list yet.</p>`}
-    </div>
-    <div class="card">
-      <h2>Notes</h2>
-      <label for="blk-who">Who worked</label><input id="blk-who" value="${esc(log.who || (cv.kind === "gap" && cv.who === "No one yet" ? "" : cv.who))}">
-      <label for="blk-note">What happened</label><textarea id="blk-note" rows="5" placeholder="How it went, what was worked on, anything to remember">${esc(log.note || "")}</textarea>
-      <button class="btn primary" id="blk-save" type="button" style="margin-top:12px">Save notes</button>
-      <div id="blk-msg" class="small" role="status"></div>
     </div>
     ${notes.length ? `<div class="card"><h2>Earlier notes</h2>${notes.map(({ d0, l }) => `<div class="block-row"><div class="block-time">${esc(d0.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</div><div class="block-main">${l.who ? `<b>${esc(l.who)}</b> ` : ""}<span class="small">${esc(l.note)}</span></div></div>`).join("")}</div>` : ""}`;
     $("blk-back").onclick = () => { stepEdit = false; back(); };
