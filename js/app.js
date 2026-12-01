@@ -603,6 +603,7 @@ async function blockScreen(client, it, date, back, ro = false) {
       <p class="muted">${esc(nice)} · ${timeRange(it) || "Any time"}</p>
       ${whoChip(it)}
       ${pickNote(it, date) ? `<p class="small" style="margin-top:10px">${esc(pickNote(it, date))}</p>` : ""}
+      <button class="btn small" id="blk-change" type="button" style="margin-top:12px">✏️ Change time, days or who's working</button>
     </div>
     <div class="card">
       <h2>Steps</h2>
@@ -637,6 +638,7 @@ async function blockScreen(client, it, date, back, ro = false) {
     </div>
     ${notes.length ? `<div class="card"><h2>Earlier notes</h2>${notes.map(({ d0, l }) => `<div class="block-row"><div class="block-time">${esc(d0.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</div><div class="block-main">${l.who ? `<b>${esc(l.who)}</b> ` : ""}<span class="small">${esc(l.note)}</span></div></div>`).join("")}</div>` : ""}`;
     $("blk-back").onclick = () => { stepEdit = false; back(); };
+    $("blk-change").onclick = () => { stepEdit = false; edPlan = it._plan; edItem = it._i; scheduleEditor(client); window.scrollTo({ top: 0 }); };
     // keep open skill groups open after a redraw
     const redraw = () => { const o = [...document.querySelectorAll(".skill-grp")].map((d) => d.open); const y = window.scrollY; draw(); [...document.querySelectorAll(".skill-grp")].forEach((d, k) => { if (o[k]) d.open = true; }); window.scrollTo({ top: y }); };
     $("page").querySelectorAll("[data-stp]").forEach((b) => (b.onclick = async () => {
@@ -699,7 +701,7 @@ async function blockScreen(client, it, date, back, ro = false) {
   function lockDown() {
     $("page").insertAdjacentHTML("afterbegin", `<p class="hint ro-note">View only. This shows what's happening right now.</p>`);
     $("page").querySelectorAll("button, select, input, textarea").forEach((el) => { if (el.id !== "blk-back") el.disabled = true; });
-    ["stp-edit", "blk-save"].forEach((x) => $(x) && $(x).remove());
+    ["stp-edit", "blk-save", "blk-change"].forEach((x) => $(x) && $(x).remove());
     $("page").querySelectorAll(".lock, .link.del").forEach((el) => el.remove());
     const sk = [...$("page").querySelectorAll(".card h2")].find((h) => h.textContent === "Skill list"); if (sk) sk.closest(".card").remove();
   }
@@ -1331,6 +1333,18 @@ function dayChecks(name, sel) { return `<div class="checks">${[1, 2, 3, 4, 5, 6,
 function weekChecks(name, sel) { return `<div class="checks">${[1, 2, 3, 4, 5].map((w) => `<label class="pick"><input type="checkbox" name="${name}" value="${w}" ${!sel || sel.includes(w) ? "checked" : ""}> Week ${w}</label>`).join("")}</div>`; }
 const checked = (name) => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map((x) => +x.value);
 
+// Quick-tap choices in the schedule editor
+function svcChoices(items) {
+  const set = new Set(["PA", "ILS", "Respite", "IHSS"]);
+  items.forEach((it) => { const c = it.cover || ""; if (c.includes("·")) set.add(c.split("·")[0].trim()); });
+  return [...set];
+}
+function whoChoices() {
+  const set = new Set();
+  sched.staff.forEach((x) => { const nick = (x.name.match(/\((\w+)\)/) || [])[1]; set.add(nick || x.name.split(" ")[0]); });
+  set.add("Adria");
+  return [...set];
+}
 // ---------- Schedule editor ----------
 let edPlan = null, edItem = null; // edItem: null or index (-1 = new)
 async function scheduleEditor(client) {
@@ -1358,8 +1372,10 @@ async function scheduleEditor(client) {
         <div class="add-row"><label class="due-label">From <input id="it-s" type="time" value="${esc(f.s || "")}"></label><label class="due-label">To <input id="it-e" type="time" value="${esc(f.e === "24:00" ? "23:59" : f.e || "")}"></label></div>
         <p class="hint">An overnight block can end the next morning (like 11pm to 7am).</p>
         <label>Which weeks of the month</label>${weekChecks("it-w", f.w)}
-        <label for="it-svc">Service (optional)</label><input id="it-svc" value="${esc(coverSvc)}" placeholder="PA, ILS, Respite…">
-        <label for="it-who">Who covers it</label><input id="it-who" value="${esc(coverWho)}" placeholder="Loren, Jay, Adria…">
+        <label for="it-svc">Service</label><input id="it-svc" value="${esc(coverSvc)}" placeholder="Tap one below or type">
+        <div class="chips">${svcChoices(items).map((x) => `<button type="button" class="chip" data-fill="it-svc" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+        <label for="it-who">Who's working</label><input id="it-who" value="${esc(coverWho)}" placeholder="Tap one below or type">
+        <div class="chips">${whoChoices().map((x) => `<button type="button" class="chip" data-fill="it-who" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
         <label class="pick" style="margin-top:10px"><input type="checkbox" id="it-open" ${f.open ? "checked" : ""}> Not covered yet (show it in red)</label>
         <div class="add-row"><button class="btn" type="button" id="it-cancel">Cancel</button><button class="btn primary" type="submit">Save</button></div>
         <div id="it-msg" class="small error" role="status"></div>
@@ -1376,6 +1392,7 @@ async function scheduleEditor(client) {
   $("page").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => { edItem = +b.dataset.ed; again(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   $("page").querySelectorAll("[data-edel]").forEach((b) => (b.onclick = async () => { const it = items[+b.dataset.edel]; if (!confirm(`Delete "${it.t}"?`)) return; await setDoc(ref, { items: items.filter((_, j) => j !== +b.dataset.edel) }); edItem = null; again(); }));
   if (f) {
+    $("page").querySelectorAll("[data-fill]").forEach((b) => (b.onclick = () => { $(b.dataset.fill).value = b.dataset.v; }));
     $("it-cancel").onclick = () => { edItem = null; again(); };
     $("it-form").onsubmit = async (e) => {
       e.preventDefault();

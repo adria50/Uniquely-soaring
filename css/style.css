@@ -323,3 +323,5 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 .who-svc { flex: none; width: 7em; font-weight: 700; }
 .who-name { flex: 1; min-width: 0; }
 @media (max-width: 520px) { .who-row { flex-wrap: wrap; } .who-row .block-time { width: 100%; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
