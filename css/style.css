@@ -325,3 +325,4 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 @media (max-width: 520px) { .who-row { flex-wrap: wrap; } .who-row .block-time { width: 100%; } }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
 button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
+.shift-box { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }

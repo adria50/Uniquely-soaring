@@ -749,7 +749,7 @@ function drawStaffing(client) {
       ${sched.staff.map((s) => `<div class="staff-row">
         <div><b>${esc(s.name)}</b>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
         ${s.contact ? `<div class="small"><a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></div>` : ""}</div>
-        <div class="staff-hours">${Object.entries(s.hours || {}).map(([k, v]) => `<div class="small"><span class="muted">${esc(k)}:</span> ${esc(v)}</div>`).join("")}
+        <div class="staff-hours">${(shiftsOf(s, planFor(day)).map((it) => `<div class="small">${esc(shiftText(it))}</div>`).join("")) || `<div class="small muted">No shifts yet.</div>`}
         ${s.target ? `<div class="small"><span class="muted">Goal:</span> ${esc(s.target)}</div>` : ""}
         ${s.offTime ? `<div class="small"><span class="muted">Off:</span> ${esc(s.offTime)}</div>` : ""}</div></div>`).join("") || `<p class="muted">No staff added yet.</p>`}
       <p class="hint" style="margin-top:12px">Rules: no one works more than 8 hours a day, 40 hours a week, or 7 days in a row.</p>
@@ -1354,7 +1354,7 @@ async function scheduleEditor(client) {
   const snap = await getDoc(ref); const items = (snap.exists() && snap.data().items) || [];
   const order = [1, 2, 3, 4, 5, 6, 0];
   const sorted = items.map((it, i) => ({ it, i })).sort((a, b) => order.indexOf((a.it.d || [0])[0]) - order.indexOf((b.it.d || [0])[0]) || (a.it.s ? mins(a.it.s) : -1) - (b.it.s ? mins(b.it.s) : -1));
-  const f = edItem === null ? null : edItem >= 0 ? items[edItem] : { d: [], s: "09:00", e: "10:00", t: "", sb: "", cover: "" };
+  const f = edItem === null ? null : edItem >= 0 ? items[edItem] : { d: [], s: "09:00", e: "10:00", t: "", sb: "", cover: "", ...(edPrefill || {}) };
   const coverWho = f ? (String(f.cover || "").includes("·") ? f.cover.split("·")[1].trim() : f.byWho || f.who || "") : "";
   const coverSvc = f ? (String(f.cover || "").includes("·") ? f.cover.split("·")[0].trim() : f.cover || "") : "";
   $("page").innerHTML = backBar("Edit schedule") + `
@@ -1385,7 +1385,8 @@ async function scheduleEditor(client) {
         <button class="link" data-ed="${i}">Change</button><button class="link del" data-edel="${i}">Delete</button></div>`).join("")}</div>
     </div>`;
   const again = () => scheduleEditor(client);
-  wireDone(() => { edPlan = null; edItem = null; renderSchedule(client); });
+  const leave = () => { edPlan = null; edItem = null; edPrefill = null; const r = edReturn; edReturn = null; if (r) loadSchedule(client).then(r); else renderSchedule(client); };
+  wireDone(leave);
   $("page").querySelectorAll("[data-edplan]").forEach((b) => (b.onclick = () => { edPlan = b.dataset.edplan; edItem = null; again(); }));
   $("sw-form").onsubmit = async (e) => { e.preventDefault(); await setDoc(doc(db, "clients", client.id), { switchDate: $("sw-date").value || null }, { merge: true }); sched.switchDate = $("sw-date").value || null; $("sw-msg").textContent = "Saved ✓"; $("sw-msg").className = "small ok"; };
   if ($("it-add")) $("it-add").onclick = () => { edItem = -1; again(); };
@@ -1393,7 +1394,7 @@ async function scheduleEditor(client) {
   $("page").querySelectorAll("[data-edel]").forEach((b) => (b.onclick = async () => { const it = items[+b.dataset.edel]; if (!confirm(`Delete "${it.t}"?`)) return; await setDoc(ref, { items: items.filter((_, j) => j !== +b.dataset.edel) }); edItem = null; again(); }));
   if (f) {
     $("page").querySelectorAll("[data-fill]").forEach((b) => (b.onclick = () => { $(b.dataset.fill).value = b.dataset.v; }));
-    $("it-cancel").onclick = () => { edItem = null; again(); };
+    $("it-cancel").onclick = () => { if (edReturn) return leave(); edItem = null; again(); };
     $("it-form").onsubmit = async (e) => {
       e.preventDefault();
       const d = checked("it-d"), w = checked("it-w");
@@ -1408,11 +1409,19 @@ async function scheduleEditor(client) {
       if (w.length === 5) { delete item.w; delete item.wk; } else { item.w = w; if (d.some((x) => [0, 5, 6].includes(x))) item.wk = "weekend"; }
       if (!item.sb) delete item.sb;
       const next = items.slice(); if (edItem >= 0) next[edItem] = item; else next.push(item);
-      try { await setDoc(ref, { items: next }); edItem = null; again(); } catch (err) { $("it-msg").textContent = "Didn't save. Check your connection."; }
+      try { await setDoc(ref, { items: next }); if (edReturn) return leave(); edItem = null; again(); } catch (err) { $("it-msg").textContent = "Didn't save. Check your connection."; }
     };
   }
 }
 
+// A staff member's shifts = the schedule blocks they work (one source of truth)
+const isStaff = (rec, who) => { if (!who) return false; const w = who.toLowerCase(), n = rec.name.toLowerCase(), nick = ((rec.name.match(/\((\w+)\)/) || [])[1] || "").toLowerCase();
+  return n === w || n.split(" ")[0] === w || nick === w || n.includes(w); };
+const nickOf = (rec) => (rec.name.match(/\((\w+)\)/) || [])[1] || rec.name.split(" ")[0];
+function shiftsOf(rec, plan) { return (sched[plan] || []).filter((it) => { const c = coverOf(it); return c.kind !== "gap" && isStaff(rec, c.who); }); }
+const dayList = (d) => { const o = [1, 2, 3, 4, 5, 6, 0].filter((x) => (d || []).includes(x)); return o.length === 5 && !o.includes(0) && !o.includes(6) ? "Mon–Fri" : o.map((x) => DAYS[x].slice(0, 3)).join(", "); };
+const shiftText = (it) => `${SVC_SHORT((coverOf(it).svc) || it.t)} · ${dayList(it.d)} · ${timeRange(it) || "any time"}${it.w ? " · week " + it.w.join(", ") : ""}`;
+let edReturn = null, edPrefill = null;
 // ---------- Staff editor ----------
 let edStaff = null; // null, id, or "new"
 async function staffEditor(client) {
@@ -1425,12 +1434,17 @@ async function staffEditor(client) {
       <label for="st-name">Name</label><input id="st-name" required value="${esc(f.name)}">
       <label for="st-contact">Email or phone</label><input id="st-contact" value="${esc(f.contact || "")}">
       <label for="st-ag">Agency (who they work through)</label><input id="st-ag" value="${esc((f.agencies || []).join(", "))}" placeholder="Wood Quality Care">
-      <label for="st-hours">Hours, one per line (like "Personal assistance: 7pm–11pm Mon–Fri")</label>
-      <textarea id="st-hours" rows="4">${esc(Object.entries(f.hours || {}).map(([k, v]) => k + ": " + v).join("\n"))}</textarea>
       <label for="st-target">Hours goal (optional)</label><input id="st-target" value="${esc(f.target || "")}" placeholder="24 hrs a week">
       <label for="st-off">When they're off (optional)</label><input id="st-off" value="${esc(f.offTime || "")}">
       <div class="add-row"><button class="btn" type="button" id="st-cancel">Cancel</button><button class="btn primary" type="submit">Save</button></div>
-    </form>` : `<button class="btn primary" id="st-add" type="button">+ Add someone</button>`}
+    </form>
+    ${edStaff !== "new" ? `<div class="shift-box"><h3>${esc(f.name.split(" ")[0])}'s shifts</h3>
+      ${["current", "sdp"].filter((pl) => pl === "current" || sched.sdp.length).map((pl) => { const list = shiftsOf(f, pl);
+        return `${sched.sdp.length ? `<p class="hint" style="margin-top:8px">${pl === "sdp" ? "After SDP" : "Now"}</p>` : ""}
+        ${list.map((it) => `<div class="block-row"><div class="block-main"><b>${esc(shiftText(it))}</b><div class="muted small">${esc(it.t)}</div></div>
+          <button class="link" type="button" data-shed="${pl}|${it._i}">Change</button><button class="link del" type="button" data-shoff="${pl}|${it._i}">Take off</button></div>`).join("") || `<p class="muted small">No shifts.</p>`}
+        <button class="btn small" type="button" data-shadd="${pl}" style="margin-top:8px">+ Add a shift${sched.sdp.length ? (pl === "sdp" ? " (after SDP)" : " (now)") : ""}</button>`; }).join("")}
+      <p class="hint" style="margin-top:10px">Taking someone off a shift leaves it on the schedule as not covered.</p></div>` : ""}` : `<button class="btn primary" id="st-add" type="button">+ Add someone</button>`}
     <div class="edit-list">${staff.map((s) => `<div class="block-row"><div class="block-main"><b>${esc(s.name)}</b><div class="muted small">${esc((s.agencies || []).join(", "))}</div></div>
       <button class="link" data-st="${esc(s.id)}">Change</button><button class="link del" data-stdel="${esc(s.id)}">Remove</button></div>`).join("") || `<p class="muted">No staff yet.</p>`}</div></div>`;
   const again = () => staffEditor(client);
@@ -1439,10 +1453,22 @@ async function staffEditor(client) {
   $("page").querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { edStaff = b.dataset.st; again(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   $("page").querySelectorAll("[data-stdel]").forEach((b) => (b.onclick = async () => { const s = staff.find((x) => x.id === b.dataset.stdel); if (!confirm(`Remove ${s.name}?`)) return; await deleteDoc(doc(db, "clients", client.id, "staff", s.id)); again(); }));
   if (f) {
+    const back = () => staffEditor(client);
+    $("page").querySelectorAll("[data-shadd]").forEach((b) => (b.onclick = () => { edPlan = b.dataset.shadd; edItem = -1; edPrefill = { cover: " · " + nickOf(f) }; edReturn = back; scheduleEditor(client); window.scrollTo({ top: 0 }); }));
+    $("page").querySelectorAll("[data-shed]").forEach((b) => (b.onclick = () => { const [pl, i] = b.dataset.shed.split("|"); edPlan = pl; edItem = +i; edReturn = back; scheduleEditor(client); window.scrollTo({ top: 0 }); }));
+    $("page").querySelectorAll("[data-shoff]").forEach((b) => (b.onclick = async () => {
+      const [pl, i] = b.dataset.shoff.split("|"), it = sched[pl][+i];
+      if (!confirm(`Take ${f.name.split(" ")[0]} off ${shiftText(it)}? It will show as not covered.`)) return;
+      const ref = doc(db, "clients", client.id, "schedule", pl), snap = await getDoc(ref), items = (snap.exists() && snap.data().items) || [];
+      const x = items[+i]; if (!x || bKey(x) !== bKey(it)) return alert("The schedule changed. Go back and try again.");
+      const svc = String(x.cover || "").includes("·") ? x.cover.split("·")[0].trim() : "";
+      items[+i] = { ...x, open: true, cover: svc }; delete items[+i].byWho; delete items[+i].who;
+      await setDoc(ref, { items }); await loadSchedule(client); again();
+    }));
     $("st-cancel").onclick = () => { edStaff = null; again(); };
     $("st-form").onsubmit = async (e) => {
       e.preventDefault();
-      const hours = {}; lines($("st-hours").value).forEach((l) => { const i = l.indexOf(":"); if (i > 0) hours[l.slice(0, i).trim()] = l.slice(i + 1).trim(); else hours["Hours"] = l; });
+      const hours = f.hours || {};
       const id = edStaff === "new" ? newId("s") : edStaff;
       await setDoc(doc(db, "clients", client.id, "staff", id), { id, name: val("st-name"), contact: val("st-contact"), agencies: val("st-ag").split(",").map((x) => x.trim()).filter(Boolean), hours, target: val("st-target"), offTime: val("st-off") });
       edStaff = null; again();
