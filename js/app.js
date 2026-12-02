@@ -8,6 +8,18 @@ import {
   writeBatch, serverTimestamp, FieldPath
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+// ---------- Stay up to date: when the app opens or comes back, check for a newer version and reload ----------
+const MY_V = (new URL(import.meta.url).searchParams.get("v")) || "";
+async function checkUpdate() {
+  try {
+    const r = await fetch("index.html?t=" + Date.now(), { cache: "no-store" }); const t = await r.text();
+    const m = t.match(/app\.js\?v=(\d+)/);
+    if (m && MY_V && m[1] !== MY_V && sessionStorage.getItem("us-reloaded") !== m[1]) { sessionStorage.setItem("us-reloaded", m[1]); location.reload(); }
+  } catch (e) {}
+}
+checkUpdate();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const show = (id) => ["loading", "signin", "home", "client"].forEach((s) => ($(s).hidden = s !== id));
