@@ -1799,6 +1799,73 @@ function iepStat(g) {
   return { hits, star: false };
 }
 const niceDate = (k) => { const [y, m, d] = String(k).split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
+// ---------- Bathroom log (EzW): the school's daily sheet ----------
+// Saved in iepdata/_bathroom as days: { "2026-11-19": { checks: ["dry",...6], acc: [{ t: "13:05", type: "BM", by: "R.n." }], note } }
+const BATH_ID = "_bathroom";
+const BATH_HOURS = ["9:00–10:00", "10:00–11:00", "11:00–12:00", "12:00–1:00", "1:00–2:00", "2:00–3:00"];
+const BATH_MARKS = [["dry", "Dry"], ["wet", "Wet"], ["acc", "Accident"]];
+let bathAll = false;
+const bathDays = () => iepData[BATH_ID] || {};
+const bathScore = (b) => { const c = (b && b.checks) || [], n = c.filter(Boolean).length; return n ? { dry: c.filter((x) => x === "dry").length, n } : null; };
+const niceTime = (t) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return ((h + 11) % 12 + 1) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+const bathGoal = () => ((iepInfo && iepInfo.goals) || []).find((g) => /toilet|bathroom|restroom|potty/i.test((g.label || "") + " " + (g.goal || "") + " " + (g.area || "")));
+function bathCardHTML(days) {
+  const all = bathDays();
+  const list = Object.keys(all).sort().reverse().flatMap((k) => ((all[k] && all[k].acc) || []).slice().sort((a, b) => (a.t < b.t ? 1 : -1)).map((a) => ({ k, ...a })));
+  const byHour = {}; list.forEach((a) => { if (!a.t) return; const h = +a.t.split(":")[0]; byHour[h] = (byHour[h] || 0) + 1; });
+  const hours = Object.entries(byHour).sort((a, b) => b[1] - a[1]);
+  const shown = bathAll ? list : list.slice(0, 5), g = bathGoal();
+  return `<div class="card"><h2>🚽 Bathroom log</h2>
+    <p class="hint">Tap a day to enter the school's sheet: the 6 hourly checks and any accidents.${g ? ` The day's score also fills in "${esc(g.label)}" below.` : ""}</p>
+    <div class="week-nav"><button class="day" data-iw="-1" aria-label="Previous week">‹</button><h2>Week of ${days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</h2><button class="day" data-iw="1" aria-label="Next week">›</button></div>
+    <div class="bath-week">${days.map((d) => { const k = dateKey(d), b = all[k], s = bathScore(b), acc = (b && b.acc) || [];
+      return `<button type="button" class="bath-day${s ? (s.dry === s.n && !acc.length ? " good" : " low") : ""}" data-bday="${k}"><span>${DAYS[d.getDay()].slice(0, 3)} ${d.getDate()}</span><b>${s ? s.dry + "/" + s.n : "–"}</b><small>${acc.length ? acc.map((a) => esc(a.type || "?")).join(", ") : s ? "no accidents" : "tap to enter"}</small></button>`; }).join("")}</div>
+    <h3>Accidents</h3>
+    ${list.length ? `${hours.length ? `<p class="small">Most often: ${hours.slice(0, 3).map(([h, n]) => `<b>${niceTime(String(h).padStart(2, "0") + ":00").replace(":00", "")}</b> hour (${n})`).join(", ")}</p>` : ""}
+      <ul class="tasks">${shown.map((a) => `<li><b>${esc(niceDate(a.k))}</b> · ${esc(niceTime(a.t) || "time not written")} · ${esc(a.type || "")}${a.by ? ` · ${esc(a.by)}` : ""}</li>`).join("")}</ul>
+      ${list.length > 5 ? `<button class="link" id="bath-all" type="button">${bathAll ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}`
+      : `<p class="muted small">No accidents logged.</p>`}
+  </div>`;
+}
+function bathDay(client, k) {
+  stopLive(); window.scrollTo({ top: 0 });
+  const old = bathDays()[k] || {};
+  const b = { checks: (old.checks || []).slice(0, 6), acc: (old.acc || []).map((a) => ({ ...a })), note: old.note || "" };
+  while (b.checks.length < 6) b.checks.push("");
+  const nice = (() => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); })();
+  const back = () => renderIEP(client);
+  const draw = () => {
+    const s = bathScore(b);
+    $("page").innerHTML = `<div class="blk-bar"><button class="link" id="bd-back" type="button">‹ Back</button><div><b>Bathroom log</b> <span class="muted small">${esc(nice)}</span></div></div>
+    <div class="card"><h2>Hourly checks ${s ? `<span class="count">${s.dry}/${s.n} dry</span>` : ""}</h2>
+      ${BATH_HOURS.map((h, i) => `<div class="bath-row"><span>${h}</span><div class="bath-pick">${BATH_MARKS.map(([v, l]) => `<button type="button" class="bp ${v}${b.checks[i] === v ? " on" : ""}" data-bc="${i}|${v}">${l}</button>`).join("")}</div></div>`).join("")}
+      <p class="hint">Tap again to clear. Dry = clothes or pull-up dry. Wet = wet. Accident = went outside the toilet.</p></div>
+    <div class="card"><h2>Accidents</h2>
+      ${b.acc.map((a, i) => `<div class="bath-acc"><input type="time" data-at="${i}" value="${esc(a.t || "")}" aria-label="Time"><select data-ay="${i}" aria-label="Type">${["Wet", "BM"].map((t) => `<option${a.type === t ? " selected" : ""}>${t}</option>`).join("")}</select><input data-ab="${i}" value="${esc(a.by || "")}" placeholder="Initials" aria-label="Staff initials"><button class="link del" type="button" data-ax="${i}" aria-label="Remove">✕</button></div>`).join("") || `<p class="muted small">None.</p>`}
+      <button class="btn" id="bd-add" type="button" style="margin-top:10px">+ Add accident</button>
+      <p class="hint">Write down every accident with its time, including one that was marked on an hourly check. Count each accident once.</p></div>
+    <div class="card"><h2>Notes</h2><textarea id="bd-note" rows="3" placeholder="Anything else on the sheet">${esc(b.note)}</textarea></div>
+    <button class="btn primary" id="bd-save" type="button">Save</button><div id="bd-msg" class="small" role="status"></div>`;
+    const pull = () => { $("page").querySelectorAll("[data-at]").forEach((el) => (b.acc[+el.dataset.at].t = el.value)); $("page").querySelectorAll("[data-ay]").forEach((el) => (b.acc[+el.dataset.ay].type = el.value)); $("page").querySelectorAll("[data-ab]").forEach((el) => (b.acc[+el.dataset.ab].by = el.value.trim())); b.note = $("bd-note").value.trim(); };
+    $("bd-back").onclick = back;
+    $("page").querySelectorAll("[data-bc]").forEach((el) => (el.onclick = () => { pull(); const [i, v] = el.dataset.bc.split("|"); b.checks[+i] = b.checks[+i] === v ? "" : v; draw(); }));
+    $("page").querySelectorAll("[data-ax]").forEach((el) => (el.onclick = () => { pull(); b.acc.splice(+el.dataset.ax, 1); draw(); }));
+    $("bd-add").onclick = () => { pull(); b.acc.push({ t: "", type: "Wet", by: "" }); draw(); };
+    $("bd-save").onclick = async () => {
+      pull(); const btn = $("bd-save"); btn.disabled = true;
+      const days = { ...bathDays() }, empty = !b.checks.some(Boolean) && !b.acc.length && !b.note;
+      if (empty) delete days[k]; else days[k] = { checks: b.checks, acc: b.acc.filter((a) => a.t || a.by || a.type), note: b.note, by: me.user.email, at: Date.now() };
+      try {
+        await setDoc(doc(db, "clients", client.id, "iepdata", BATH_ID), { days });
+        iepData[BATH_ID] = days;
+        const g = bathGoal(), s = bathScore(days[k]);
+        if (g) { const gd = { ...(iepData[g.id] || {}) }; if (s) gd[k] = s.dry + "/" + s.n; else delete gd[k]; await setDoc(doc(db, "clients", client.id, "iepdata", g.id), { days: gd }); iepData[g.id] = gd; }
+        back();
+      } catch (e) { btn.disabled = false; $("bd-msg").textContent = "Didn't save. Check your connection and try again."; $("bd-msg").className = "small error"; }
+    };
+  };
+  draw();
+}
 async function renderIEP(client) {
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
   try { const s = await getDoc(doc(db, "clients", client.id, "info", "iep")); iepInfo = s.exists() ? s.data() : null; }
@@ -1814,7 +1881,7 @@ function drawIEP(client) {
   const mail = (g) => { const em = (g.roles || []).map((r) => team[r] && team[r].email).filter(Boolean); if (!em.length) return ""; const c = iepCur(g);
     const body = `Hi everyone,\n\nGood news: Ezriel met his checkpoint for ${g.label}${c && c.pct ? " (" + c.pct + "%" + (c.by ? " by " + niceDate(c.by) : "") + ")" : ""}, 4 of 5 days. Thank you for all your work with him!\n`;
     return `mailto:${em.join(",")}?subject=${encodeURIComponent("Ezriel met a goal: " + g.label)}&body=${encodeURIComponent(body)}`; };
-  $("page").innerHTML = `
+  $("page").innerHTML = bathCardHTML(days) + `
     <div class="card"><h2>IEP goals <span class="count">${mastered} of ${goals.length} met</span></h2>
       <p class="hint">Type the school's number for each day, like 3/5 or 60. A day counts when it reaches the checkpoint. 4 of 5 days = met ★</p>
       <div class="week-nav"><button class="day" data-iw="-1" aria-label="Previous week">‹</button><h2>Week of ${days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</h2><button class="day" data-iw="1" aria-label="Next week">›</button></div></div>
@@ -1835,6 +1902,8 @@ function drawIEP(client) {
       </div>`; }).join("")}
     <div class="card"><h2>School team</h2>${Object.entries(team).map(([r, t]) => `<div class="staff-row"><div><b>${esc(t.name || "")}</b><div class="muted small">${esc(IEP_ROLES[r] || r)}</div></div><div class="small">${t.email ? `<a href="mailto:${esc(t.email)}">${esc(t.email)}</a>` : ""}</div></div>`).join("")}</div>`;
   $("page").querySelectorAll("[data-iw]").forEach((b) => (b.onclick = () => { iepWeek += +b.dataset.iw; drawIEP(client); }));
+  $("page").querySelectorAll("[data-bday]").forEach((b) => (b.onclick = () => bathDay(client, b.dataset.bday)));
+  if ($("bath-all")) $("bath-all").onclick = () => { bathAll = !bathAll; drawIEP(client); };
   $("page").querySelectorAll("[data-iepo]").forEach((el) => (el.ontoggle = () => (iepOpenG[el.dataset.iepo] = el.open)));
   $("page").querySelectorAll("[data-iepv]").forEach((el) => (el.onchange = async () => {
     const [gid, k] = el.dataset.iepv.split("|"), v = el.value.trim();
