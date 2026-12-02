@@ -627,7 +627,7 @@ async function blockScreen(client, it, date, back, mode = "plan") {
 
   function drawPlan() {
     const S = stepsOf(it, date), names = new Set(S);
-    $("page").innerHTML = head + `
+    $("page").innerHTML = head + (dk <= todayKey() ? `<button class="btn primary" id="blk-data" type="button" style="margin-bottom:12px">📝 Enter data for ${dk === todayKey() ? "today" : esc(nice)}</button>` : "") + `
     <div class="card">
       <h2>Steps</h2>
       ${S.length ? `<p class="hint">Set the prompt staff should use for each step. Staff see it in bold.</p>
@@ -648,7 +648,6 @@ async function blockScreen(client, it, date, back, mode = "plan") {
             <form class="add-row" data-tnew="${esc(x.id)}"><input placeholder="Task (like: Brush teeth)" aria-label="New task under ${esc(x.t)}"><button class="btn small" type="submit">+ Add</button></form></div>` : ""}</div>`; }).join("")}</details>`).join("")
         : `<p class="muted">No skill list yet.</p>`}
     </div>
-    ${dk <= todayKey() ? `<div class="card"><h2>Data for ${esc(nice)}</h2><p class="hint">${dk < todayKey() ? "Missed this day? Enter the data here to catch up." : "Take data for today."}</p><button class="btn primary" id="blk-data" type="button">📝 Enter data for ${dk === todayKey() ? "today" : esc(nice)}</button></div>` : ""}
     <button class="btn" id="blk-change" type="button">✏️ Change time, days or who's working</button>`;
     if ($("blk-data")) $("blk-data").onclick = () => blockScreen(client, (sched[it._plan] || [])[it._i] || it, date, () => blockScreen(client, (sched[it._plan] || [])[it._i] || it, date, back, "plan"), "log");
     const redraw = () => { const o = [...document.querySelectorAll(".skill-grp")].map((d) => d.open); const y = window.scrollY; drawPlan(); [...document.querySelectorAll(".skill-grp")].forEach((d, k) => { if (o[k]) d.open = true; }); window.scrollTo({ top: y }); };
