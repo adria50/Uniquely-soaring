@@ -1828,7 +1828,7 @@ function bathCardHTML(days) {
       return `<button type="button" class="bath-day${s ? (s.dry === s.n && !acc.length ? " good" : " low") : ""}" data-bday="${k}"><span>${DAYS[d.getDay()].slice(0, 3)} ${d.getDate()}</span><b>${s ? s.dry + "/" + s.n : "–"}</b><small>${acc.length ? acc.map((a) => esc(a.type || "?")).join(", ") : s ? "no accidents" : "tap to enter"}</small></button>`; }).join("")}</div>
     <h3>Accidents</h3>
     ${list.length ? `${hours.length ? `<p class="small">Most often: ${hours.slice(0, 3).map(([h, n]) => `<b>${niceTime(String(h).padStart(2, "0") + ":00").replace(":00", "")}</b> hour (${n})`).join(", ")}</p>` : ""}
-      <ul class="tasks">${shown.map((a) => `<li><b>${esc(niceDate(a.k))}</b> · ${esc(a.hour ? a.hour + " check" : niceTime(a.t) || "time not written")} · ${esc(a.type || "type not set")}${a.by ? ` · ${esc(a.by)}` : ""}</li>`).join("")}</ul>
+      <ul class="tasks">${shown.map((a) => `<li><b>${esc(niceDate(a.k))}</b> · ${esc(a.hour ? a.hour + " check" : niceTime(a.t) || "time not written")} · ${esc(a.type || "type not set")}</li>`).join("")}</ul>
       ${list.length > 5 ? `<button class="link" id="bath-all" type="button">${bathAll ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}`
       : `<p class="muted small">No accidents logged.</p>`}
   </div>`;
@@ -1849,20 +1849,20 @@ function bathDay(client, k) {
       ${BATH_HOURS.map((h, i) => `<div class="bath-row"><span>${h}</span><div class="bath-pick">${BATH_MARKS.map(([v, l]) => `<button type="button" class="bp ${v}${b.checks[i] === v ? " on" : ""}" data-bc="${i}|${v}">${l}</button>`).join("")}</div></div>${b.checks[i] === "acc" ? `<div class="bath-type"><input type="time" data-cm="${i}" value="${esc(b.ctime[i])}" min="${String(9 + i).padStart(2, "0")}:00" max="${String(10 + i).padStart(2, "0")}:00" aria-label="Time of accident"><select data-ct="${i}" class="pr-pick${b.ctype[i] ? " set" : ""}" aria-label="Accident type"><option value="">Urine or BM?</option>${["Urine", "BM"].map((t) => `<option${b.ctype[i] === t ? " selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}`).join("")}
       <p class="hint">Tap again to clear. Tapping Accident opens a box for the time and Urine or BM.</p></div>
     <div class="card"><h2>Accidents between checks</h2>
-      ${b.acc.map((a, i) => `<div class="bath-acc"><input type="time" data-at="${i}" value="${esc(a.t || "")}" aria-label="Time"><select data-ay="${i}" aria-label="Type">${["Urine", "BM"].map((t) => `<option${a.type === t ? " selected" : ""}>${t}</option>`).join("")}</select><input data-ab="${i}" value="${esc(a.by || "")}" placeholder="Initials" aria-label="Staff initials"><button class="link del" type="button" data-ax="${i}" aria-label="Remove">✕</button></div>`).join("") || `<p class="muted small">None.</p>`}
+      ${b.acc.map((a, i) => `<div class="bath-acc"><input type="time" data-at="${i}" value="${esc(a.t || "")}" aria-label="Time"><select data-ay="${i}" aria-label="Type">${["Urine", "BM"].map((t) => `<option${a.type === t ? " selected" : ""}>${t}</option>`).join("")}</select><button class="link del" type="button" data-ax="${i}" aria-label="Remove">✕</button></div>`).join("") || `<p class="muted small">None.</p>`}
       <button class="btn" id="bd-add" type="button" style="margin-top:10px">+ Add accident</button>
       <p class="hint">Only for accidents written at the bottom of the sheet. If it's the same accident as one marked above, it's counted once.</p></div>
     <div class="card"><h2>Notes</h2><textarea id="bd-note" rows="3" placeholder="Anything else on the sheet">${esc(b.note)}</textarea></div>
     <button class="btn primary" id="bd-save" type="button">Save</button><div id="bd-msg" class="small" role="status"></div>`;
-    const pull = () => { $("page").querySelectorAll("[data-at]").forEach((el) => (b.acc[+el.dataset.at].t = el.value)); $("page").querySelectorAll("[data-ay]").forEach((el) => (b.acc[+el.dataset.ay].type = el.value)); $("page").querySelectorAll("[data-ab]").forEach((el) => (b.acc[+el.dataset.ab].by = el.value.trim())); b.note = $("bd-note").value.trim(); $("page").querySelectorAll("[data-ct]").forEach((el) => (b.ctype[+el.dataset.ct] = el.value)); $("page").querySelectorAll("[data-cm]").forEach((el) => (b.ctime[+el.dataset.cm] = el.value)); };
+    const pull = () => { $("page").querySelectorAll("[data-at]").forEach((el) => (b.acc[+el.dataset.at].t = el.value)); $("page").querySelectorAll("[data-ay]").forEach((el) => (b.acc[+el.dataset.ay].type = el.value)); b.note = $("bd-note").value.trim(); $("page").querySelectorAll("[data-ct]").forEach((el) => (b.ctype[+el.dataset.ct] = el.value)); $("page").querySelectorAll("[data-cm]").forEach((el) => (b.ctime[+el.dataset.cm] = el.value)); };
     $("bd-back").onclick = back;
     $("page").querySelectorAll("[data-bc]").forEach((el) => (el.onclick = () => { pull(); const [i, v] = el.dataset.bc.split("|"); b.checks[+i] = b.checks[+i] === v ? "" : v; if (b.checks[+i] !== "acc") { b.ctype[+i] = ""; b.ctime[+i] = ""; } draw(); }));
     $("page").querySelectorAll("[data-ax]").forEach((el) => (el.onclick = () => { pull(); b.acc.splice(+el.dataset.ax, 1); draw(); }));
-    $("bd-add").onclick = () => { pull(); b.acc.push({ t: "", type: "Urine", by: "" }); draw(); };
+    $("bd-add").onclick = () => { pull(); b.acc.push({ t: "", type: "Urine" }); draw(); };
     $("bd-save").onclick = async () => {
       pull(); const btn = $("bd-save"); btn.disabled = true;
       const days = { ...bathDays() }, empty = !b.checks.some(Boolean) && !b.acc.length && !b.note;
-      if (empty) delete days[k]; else days[k] = { checks: b.checks, ctype: b.ctype, ctime: b.ctime, acc: b.acc.filter((a) => a.t || a.by || a.type), note: b.note, by: me.user.email, at: Date.now() };
+      if (empty) delete days[k]; else days[k] = { checks: b.checks, ctype: b.ctype, ctime: b.ctime, acc: b.acc.filter((a) => a.t || a.type), note: b.note, by: me.user.email, at: Date.now() };
       try {
         await setDoc(doc(db, "clients", client.id, "iepdata", BATH_ID), { days });
         iepData[BATH_ID] = days;
