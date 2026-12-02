@@ -648,7 +648,9 @@ async function blockScreen(client, it, date, back, mode = "plan") {
             <form class="add-row" data-tnew="${esc(x.id)}"><input placeholder="Task (like: Brush teeth)" aria-label="New task under ${esc(x.t)}"><button class="btn small" type="submit">+ Add</button></form></div>` : ""}</div>`; }).join("")}</details>`).join("")
         : `<p class="muted">No skill list yet.</p>`}
     </div>
+    ${dk <= todayKey() ? `<div class="card"><h2>Data for ${esc(nice)}</h2><p class="hint">${dk < todayKey() ? "Missed this day? Enter the data here to catch up." : "Take data for today."}</p><button class="btn primary" id="blk-data" type="button">📝 Enter data for ${dk === todayKey() ? "today" : esc(nice)}</button></div>` : ""}
     <button class="btn" id="blk-change" type="button">✏️ Change time, days or who's working</button>`;
+    if ($("blk-data")) $("blk-data").onclick = () => blockScreen(client, (sched[it._plan] || [])[it._i] || it, date, () => blockScreen(client, (sched[it._plan] || [])[it._i] || it, date, back, "plan"), "log");
     const redraw = () => { const o = [...document.querySelectorAll(".skill-grp")].map((d) => d.open); const y = window.scrollY; drawPlan(); [...document.querySelectorAll(".skill-grp")].forEach((d, k) => { if (o[k]) d.open = true; }); window.scrollTo({ top: y }); };
     $("blk-back").onclick = back;
     $("blk-change").onclick = () => { edPlan = it._plan; edItem = it._i; edReturn = () => blockScreen(client, (sched[it._plan] || [])[it._i] || it, date, back, "plan"); scheduleEditor(client); window.scrollTo({ top: 0 }); };
@@ -694,7 +696,7 @@ async function blockScreen(client, it, date, back, mode = "plan") {
       $("blk-back").onclick = back; return;
     }
     const others = logsFor(it, date).filter((l) => l.by !== me.user.email);
-    $("page").innerHTML = (ro ? `<p class="hint ro-note">View only. This is what staff have logged so far.</p>` : "") + head + `
+    $("page").innerHTML = (dk < todayKey() ? `<p class="hint ro-note">Catching up: this data saves to ${esc(nice)}.</p>` : "") + head + `
     <div class="card">
       <h2>Steps</h2>
       ${S.length ? `<p class="hint">${ro ? "" : "Tap ＋ if they did it, － if they didn't. Then pick the prompt you used. The prompt to use is in bold."}</p>
@@ -792,6 +794,7 @@ async function renderStaffHome() {
   const dayBtns = Array.from({ length: 7 }, (_, k) => { const x = new Date(); x.setDate(x.getDate() - k);
     return `<button class="day" aria-pressed="${-k === shDay}" data-shd="${-k}">${k === 0 ? "Today" : k === 1 ? "Yesterday" : DAYS[x.getDay()].slice(0, 3)}</button>`; }).join("");
   $("page").innerHTML = `<div class="card"><h2>Hi ${esc(nm)}</h2><div class="days">${dayBtns}</div>
+    <label class="due-label small">Earlier day <input type="date" id="sh-pick" value="${dateKey(d)}" max="${todayKey()}"></label>
     <p class="hint">${esc(d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}. Tap a shift to open its steps.</p>
     ${out.map((x, k) => `<button type="button" class="block-row tap-row" data-mine="${k}"><div class="block-time">${timeRange(x.it) || "Any time"}</div>
       <div class="block-main"><b>${esc(x.it.t)}</b><div class="muted small">${esc(shortLabel(x.c.label))}${x.n ? ` · ${x.done} of ${x.n} steps marked` : ""}</div></div>${x.n && x.done === x.n ? `<span class="who staff">Done ✓</span>` : ""}<span class="chev">›</span></button>`).join("") || `<p class="muted">No shifts this day.</p>`}
@@ -800,6 +803,8 @@ async function renderStaffHome() {
       <button class="btn" id="to-open" type="button" style="margin-top:10px">Request time off</button></div>${isStaffLogin ? "" : `-->`}
     ${isStaffLogin ? `<button class="btn" id="sh-out" type="button">Sign out</button>` : ""}`;
   $("page").querySelectorAll("[data-shd]").forEach((b) => (b.onclick = () => { shDay = +b.dataset.shd; renderStaffHome(); }));
+  $("sh-pick").onchange = (e) => { const v = e.target.value; if (!v || v > todayKey()) return; const [y, m, dd] = v.split("-").map(Number);
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0); shDay = Math.round((new Date(y, m - 1, dd) - t0) / 864e5); renderStaffHome(); };
   $("page").querySelectorAll("[data-mine]").forEach((b) => (b.onclick = async () => {
     const x = out[+b.dataset.mine]; await loadSchedule(x.c);
     blockScreen(x.c, (sched[x.plan] || [])[x.i] || x.it, d, () => renderStaffHome(), "log");
