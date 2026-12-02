@@ -1807,21 +1807,28 @@ let bathAll = false;
 const bathDays = () => iepData[BATH_ID] || {};
 const bathScore = (b) => { const c = (b && b.checks) || [], n = c.filter(Boolean).length; return n ? { dry: c.filter((x) => x === "dry").length, n } : null; };
 const niceTime = (t) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return ((h + 11) % 12 + 1) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+const accType = (t) => (t === "Wet" ? "Urine" : t || "");
+// every accident on a day, counted once: between-check ones, plus hourly ones with no between-check accident in that hour
+const bathAccs = (b) => { if (!b) return []; const between = (b.acc || []).map((a) => ({ ...a, type: accType(a.type) }));
+  const hourly = ((b.checks || []).map((c, i) => (c === "acc" ? i : -1)).filter((i) => i >= 0)
+    .filter((i) => !between.some((a) => a.t && +a.t.split(":")[0] === 9 + i))
+    .map((i) => { const t = (b.ctime || [])[i]; return { t: t || String(9 + i).padStart(2, "0") + ":00", hour: t ? "" : BATH_HOURS[i], type: accType((b.ctype || [])[i]) }; }));
+  return between.concat(hourly).sort((x, y) => ((x.t || "") < (y.t || "") ? -1 : 1)); };
 const bathGoal = () => ((iepInfo && iepInfo.goals) || []).find((g) => /toilet|bathroom|restroom|potty/i.test((g.label || "") + " " + (g.goal || "") + " " + (g.area || "")));
 function bathCardHTML(days) {
   const all = bathDays();
-  const list = Object.keys(all).sort().reverse().flatMap((k) => ((all[k] && all[k].acc) || []).slice().sort((a, b) => (a.t < b.t ? 1 : -1)).map((a) => ({ k, ...a })));
+  const list = Object.keys(all).sort().reverse().flatMap((k) => bathAccs(all[k]).reverse().map((a) => ({ k, ...a })));
   const byHour = {}; list.forEach((a) => { if (!a.t) return; const h = +a.t.split(":")[0]; byHour[h] = (byHour[h] || 0) + 1; });
   const hours = Object.entries(byHour).sort((a, b) => b[1] - a[1]);
   const shown = bathAll ? list : list.slice(0, 5), g = bathGoal();
   return `<div class="card"><h2>🚽 Bathroom log</h2>
     <p class="hint">Tap a day to enter the school's sheet: the 6 hourly checks and any accidents.${g ? ` The day's score also fills in "${esc(g.label)}" below.` : ""}</p>
     <div class="week-nav"><button class="day" data-iw="-1" aria-label="Previous week">‹</button><h2>Week of ${days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</h2><button class="day" data-iw="1" aria-label="Next week">›</button></div>
-    <div class="bath-week">${days.map((d) => { const k = dateKey(d), b = all[k], s = bathScore(b), acc = (b && b.acc) || [];
+    <div class="bath-week">${days.map((d) => { const k = dateKey(d), b = all[k], s = bathScore(b), acc = bathAccs(b);
       return `<button type="button" class="bath-day${s ? (s.dry === s.n && !acc.length ? " good" : " low") : ""}" data-bday="${k}"><span>${DAYS[d.getDay()].slice(0, 3)} ${d.getDate()}</span><b>${s ? s.dry + "/" + s.n : "–"}</b><small>${acc.length ? acc.map((a) => esc(a.type || "?")).join(", ") : s ? "no accidents" : "tap to enter"}</small></button>`; }).join("")}</div>
     <h3>Accidents</h3>
     ${list.length ? `${hours.length ? `<p class="small">Most often: ${hours.slice(0, 3).map(([h, n]) => `<b>${niceTime(String(h).padStart(2, "0") + ":00").replace(":00", "")}</b> hour (${n})`).join(", ")}</p>` : ""}
-      <ul class="tasks">${shown.map((a) => `<li><b>${esc(niceDate(a.k))}</b> · ${esc(niceTime(a.t) || "time not written")} · ${esc(a.type || "")}${a.by ? ` · ${esc(a.by)}` : ""}</li>`).join("")}</ul>
+      <ul class="tasks">${shown.map((a) => `<li><b>${esc(niceDate(a.k))}</b> · ${esc(a.hour ? a.hour + " check" : niceTime(a.t) || "time not written")} · ${esc(a.type || "type not set")}${a.by ? ` · ${esc(a.by)}` : ""}</li>`).join("")}</ul>
       ${list.length > 5 ? `<button class="link" id="bath-all" type="button">${bathAll ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}`
       : `<p class="muted small">No accidents logged.</p>`}
   </div>`;
@@ -1829,31 +1836,33 @@ function bathCardHTML(days) {
 function bathDay(client, k) {
   stopLive(); window.scrollTo({ top: 0 });
   const old = bathDays()[k] || {};
-  const b = { checks: (old.checks || []).slice(0, 6), acc: (old.acc || []).map((a) => ({ ...a })), note: old.note || "" };
+  const b = { checks: (old.checks || []).slice(0, 6), ctype: (old.ctype || []).slice(0, 6).map(accType), ctime: (old.ctime || []).slice(0, 6), acc: (old.acc || []).map((a) => ({ ...a, type: accType(a.type) })), note: old.note || "" };
   while (b.checks.length < 6) b.checks.push("");
+  while (b.ctype.length < 6) b.ctype.push("");
+  while (b.ctime.length < 6) b.ctime.push("");
   const nice = (() => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); })();
   const back = () => renderIEP(client);
   const draw = () => {
     const s = bathScore(b);
     $("page").innerHTML = `<div class="blk-bar"><button class="link" id="bd-back" type="button">‹ Back</button><div><b>Bathroom log</b> <span class="muted small">${esc(nice)}</span></div></div>
     <div class="card"><h2>Hourly checks ${s ? `<span class="count">${s.dry}/${s.n} dry</span>` : ""}</h2>
-      ${BATH_HOURS.map((h, i) => `<div class="bath-row"><span>${h}</span><div class="bath-pick">${BATH_MARKS.map(([v, l]) => `<button type="button" class="bp ${v}${b.checks[i] === v ? " on" : ""}" data-bc="${i}|${v}">${l}</button>`).join("")}</div></div>`).join("")}
-      <p class="hint">Tap again to clear. Dry = clothes or pull-up dry. Wet = wet. Accident = went outside the toilet.</p></div>
-    <div class="card"><h2>Accidents</h2>
-      ${b.acc.map((a, i) => `<div class="bath-acc"><input type="time" data-at="${i}" value="${esc(a.t || "")}" aria-label="Time"><select data-ay="${i}" aria-label="Type">${["Wet", "BM"].map((t) => `<option${a.type === t ? " selected" : ""}>${t}</option>`).join("")}</select><input data-ab="${i}" value="${esc(a.by || "")}" placeholder="Initials" aria-label="Staff initials"><button class="link del" type="button" data-ax="${i}" aria-label="Remove">✕</button></div>`).join("") || `<p class="muted small">None.</p>`}
+      ${BATH_HOURS.map((h, i) => `<div class="bath-row"><span>${h}</span><div class="bath-pick">${BATH_MARKS.map(([v, l]) => `<button type="button" class="bp ${v}${b.checks[i] === v ? " on" : ""}" data-bc="${i}|${v}">${l}</button>`).join("")}</div></div>${b.checks[i] === "acc" ? `<div class="bath-type"><input type="time" data-cm="${i}" value="${esc(b.ctime[i])}" min="${String(9 + i).padStart(2, "0")}:00" max="${String(10 + i).padStart(2, "0")}:00" aria-label="Time of accident"><select data-ct="${i}" class="pr-pick${b.ctype[i] ? " set" : ""}" aria-label="Accident type"><option value="">Urine or BM?</option>${["Urine", "BM"].map((t) => `<option${b.ctype[i] === t ? " selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}`).join("")}
+      <p class="hint">Tap again to clear. Tapping Accident opens a box for the time and Urine or BM.</p></div>
+    <div class="card"><h2>Accidents between checks</h2>
+      ${b.acc.map((a, i) => `<div class="bath-acc"><input type="time" data-at="${i}" value="${esc(a.t || "")}" aria-label="Time"><select data-ay="${i}" aria-label="Type">${["Urine", "BM"].map((t) => `<option${a.type === t ? " selected" : ""}>${t}</option>`).join("")}</select><input data-ab="${i}" value="${esc(a.by || "")}" placeholder="Initials" aria-label="Staff initials"><button class="link del" type="button" data-ax="${i}" aria-label="Remove">✕</button></div>`).join("") || `<p class="muted small">None.</p>`}
       <button class="btn" id="bd-add" type="button" style="margin-top:10px">+ Add accident</button>
-      <p class="hint">Write down every accident with its time, including one that was marked on an hourly check. Count each accident once.</p></div>
+      <p class="hint">Only for accidents written at the bottom of the sheet. If it's the same accident as one marked above, it's counted once.</p></div>
     <div class="card"><h2>Notes</h2><textarea id="bd-note" rows="3" placeholder="Anything else on the sheet">${esc(b.note)}</textarea></div>
     <button class="btn primary" id="bd-save" type="button">Save</button><div id="bd-msg" class="small" role="status"></div>`;
-    const pull = () => { $("page").querySelectorAll("[data-at]").forEach((el) => (b.acc[+el.dataset.at].t = el.value)); $("page").querySelectorAll("[data-ay]").forEach((el) => (b.acc[+el.dataset.ay].type = el.value)); $("page").querySelectorAll("[data-ab]").forEach((el) => (b.acc[+el.dataset.ab].by = el.value.trim())); b.note = $("bd-note").value.trim(); };
+    const pull = () => { $("page").querySelectorAll("[data-at]").forEach((el) => (b.acc[+el.dataset.at].t = el.value)); $("page").querySelectorAll("[data-ay]").forEach((el) => (b.acc[+el.dataset.ay].type = el.value)); $("page").querySelectorAll("[data-ab]").forEach((el) => (b.acc[+el.dataset.ab].by = el.value.trim())); b.note = $("bd-note").value.trim(); $("page").querySelectorAll("[data-ct]").forEach((el) => (b.ctype[+el.dataset.ct] = el.value)); $("page").querySelectorAll("[data-cm]").forEach((el) => (b.ctime[+el.dataset.cm] = el.value)); };
     $("bd-back").onclick = back;
-    $("page").querySelectorAll("[data-bc]").forEach((el) => (el.onclick = () => { pull(); const [i, v] = el.dataset.bc.split("|"); b.checks[+i] = b.checks[+i] === v ? "" : v; draw(); }));
+    $("page").querySelectorAll("[data-bc]").forEach((el) => (el.onclick = () => { pull(); const [i, v] = el.dataset.bc.split("|"); b.checks[+i] = b.checks[+i] === v ? "" : v; if (b.checks[+i] !== "acc") { b.ctype[+i] = ""; b.ctime[+i] = ""; } draw(); }));
     $("page").querySelectorAll("[data-ax]").forEach((el) => (el.onclick = () => { pull(); b.acc.splice(+el.dataset.ax, 1); draw(); }));
-    $("bd-add").onclick = () => { pull(); b.acc.push({ t: "", type: "Wet", by: "" }); draw(); };
+    $("bd-add").onclick = () => { pull(); b.acc.push({ t: "", type: "Urine", by: "" }); draw(); };
     $("bd-save").onclick = async () => {
       pull(); const btn = $("bd-save"); btn.disabled = true;
       const days = { ...bathDays() }, empty = !b.checks.some(Boolean) && !b.acc.length && !b.note;
-      if (empty) delete days[k]; else days[k] = { checks: b.checks, acc: b.acc.filter((a) => a.t || a.by || a.type), note: b.note, by: me.user.email, at: Date.now() };
+      if (empty) delete days[k]; else days[k] = { checks: b.checks, ctype: b.ctype, ctime: b.ctime, acc: b.acc.filter((a) => a.t || a.by || a.type), note: b.note, by: me.user.email, at: Date.now() };
       try {
         await setDoc(doc(db, "clients", client.id, "iepdata", BATH_ID), { days });
         iepData[BATH_ID] = days;

@@ -378,3 +378,5 @@ button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
 .bp.acc.on { background: #b4372f; border-color: #b4372f; color: #fff; }
 .bath-acc { display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 6px; align-items: center; margin-bottom: 8px; }
 .bath-acc input, .bath-acc select { min-height: 42px; margin: 0; }
+.bath-type { display: flex; gap: 6px; justify-content: flex-end; padding: 6px 0 10px; border-bottom: 1px solid var(--line); }
+.bath-type input, .bath-type select { width: auto; min-height: 40px; margin: 0; }
