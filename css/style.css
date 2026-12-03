@@ -380,3 +380,12 @@ button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
 .bath-acc input, .bath-acc select { min-height: 42px; margin: 0; }
 .bath-type { display: flex; gap: 6px; justify-content: flex-end; padding: 6px 0 10px; border-bottom: 1px solid var(--line); }
 .bath-type input, .bath-type select { width: auto; min-height: 40px; margin: 0; }
+
+/* Email to-dos */
+.email-from { margin-top: 4px; font-size: .85rem; color: var(--muted); }
+.email-from a { color: inherit; text-decoration: underline; }
+.email-wait { margin-top: 2px; font-size: .8rem; color: var(--muted); font-style: italic; }
+.email-more { margin-top: 4px; font-size: .9rem; }
+.email-more summary { cursor: pointer; color: var(--muted); }
+.email-more p { margin: 6px 0; }
+.email-reply { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }

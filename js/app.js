@@ -374,11 +374,22 @@ function renderTodo(client, path) {
   }, () => { $("todo-wrap").innerHTML = `<div class="card"><p class="error">Couldn't load the to-do list. Check your connection.</p></div>`; });
 }
 
+// Email to-dos (added by the Google script): who wrote, subject, link; Claude fills in what they want + a suggested reply
+function emailBits(t) {
+  const e = t.email; if (!e) return "";
+  const link = me.admin && e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">Open email</a>` : "";
+  const more = (t.ask || t.reply) ? `<details class="email-more"><summary>${t.reply ? "What they want + suggested reply" : "What they want"}</summary>
+      ${t.ask ? `<p><b>What they want:</b> ${esc(t.ask)}</p>` : ""}
+      ${t.reply ? `<p><b>Suggested reply:</b></p><p class="email-reply">${esc(t.reply)}</p>` : ""}</details>`
+    : `<div class="email-wait">Details coming soon</div>`;
+  return `<div class="email-from">✉️ ${esc(e.from || "")}${link}</div>${more}`;
+}
+
 function row(t, client) {
   const done = t.status === "done";
   return `<div class="todo-row" data-done="${done}">
     <button class="check" aria-label="${done ? "Mark not done" : "Mark done"}" data-act="toggle" data-id="${esc(t.id)}">${done ? "✓" : ""}</button>
-    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · for the admin meeting</span>` : ""}</div>
+    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · for the admin meeting</span>` : ""}${emailBits(t)}</div>
     <select aria-label="Move" data-act="move" data-id="${esc(t.id)}">
       <option value="">⋯</option>
       ${t.status !== "todo" ? '<option value="todo">Move to To-do</option>' : ""}
