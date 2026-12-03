@@ -161,6 +161,7 @@ function route() {
   if (!me.user) return;
   if (me.staffName && !me.admin) return renderStaffHome();
   if (location.hash === "#/mine") return renderStaffHome();
+  if (location.hash === "#/review" && me.admin) return renderReview();
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
@@ -173,7 +174,7 @@ function renderHome() {
   if (me.clients.length === 1 && !me.admin) { location.hash = "#/c/" + me.clients[0].id + "/todo"; return; }
   $("who").textContent = me.user.displayName || me.user.email;
   $("who-email").textContent = me.user.email;
-  $("client-list").innerHTML = (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
+  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
     ? me.clients.map((c) => `<a class="client-card" href="#/c/${esc(c.id)}/todo"><span>${esc(c.label)}</span><span aria-hidden="true">›</span></a>`).join("")
     : `<p class="muted">${me.admin ? "No clients yet. Tap Import to add one." : "Your access is being set up. Once it's ready, you'll see your client here."}</p>`);
   $("admin-tools").hidden = !me.admin;
@@ -348,6 +349,37 @@ async function renderSupTab(client, tab) {
   } catch (e) { $("sup-sched").innerHTML = `<p class="error small">Couldn't load the schedule.</p>`; }
 }
 
+
+// ---------------- Adria's review: one list of the kids' to-dos that need her ----------------
+// 1) past-due to-dos from kids WITH a supervisor (look into what and why)
+// 2) every open to-do for kids WITHOUT a supervisor (REVIEWS[id].with is empty -> hers)
+function renderReview() {
+  show("client"); $("client-title").textContent = "Kids' to-dos for me"; $("back-home").hidden = false; $("page-tabs").innerHTML = "";
+  $("page").innerHTML = `<div id="rev-wrap"><p class="muted">Loading…</p></div>`;
+  const ids = ["AW", "EzW", "EdW"].filter((id) => me.clients.some((c) => c.id === id));
+  const lists = {}; const subs = [];
+  const draw = () => {
+    const t = todayKey(), late = [], mine = [];
+    ids.forEach((id) => (lists[id] || []).filter((x) => x.status === "todo").forEach((x) => {
+      const item = { ...x, cid: id };
+      if (REVIEWS[id] && REVIEWS[id].with) { if (x.due && x.due < t) late.push(item); } else mine.push(item);
+    }));
+    late.sort(byDue); mine.sort(byDue);
+    const r = (x) => `<div class="todo-row"><button class="check" aria-label="Mark done" data-cid="${esc(x.cid)}" data-id="${esc(x.id)}"></button>
+      <div class="todo-text"><span class="chip">${esc(x.cid)}</span> ${esc(x.text)}<div>${dueLabel(x.due)}</div>${emailBits(x)}</div></div>`;
+    const sup = (id) => (REVIEWS[id] && REVIEWS[id].with) || "";
+    $("rev-wrap").innerHTML = `
+      <div class="card"><h2>Past due with a supervisor <span class="count">${late.length}</span></h2>
+        <p class="hint">The supervisor hasn't handled these by the due date. Look into what happened and why.</p>
+        ${late.length ? late.map((x) => r({ ...x, text: x.text + (sup(x.cid) ? " (" + sup(x.cid) + ")" : "") })).join("") : `<p class="muted">Nothing past due. 🎉</p>`}</div>
+      <div class="card"><h2>No supervisor yet: yours <span class="count">${mine.length}</span></h2>
+        ${mine.length ? mine.map(r).join("") : `<p class="muted">All caught up. 🎉</p>`}</div>`;
+    $("rev-wrap").querySelectorAll("[data-cid]").forEach((b) => (b.onclick = () => { b.disabled = true; updateDoc(doc(db, "clients", b.dataset.cid, "todos", b.dataset.id), { status: "done", doneAt: Date.now() }).catch(() => (b.disabled = false)); }));
+  };
+  ids.forEach((id) => subs.push(onSnapshot(collection(db, "clients", id, "todos"), (snap) => { lists[id] = snap.docs.map((d) => ({ id: d.id, ...d.data() })); draw(); },
+    () => { $("rev-wrap").innerHTML = `<div class="card"><p class="error">Couldn't load. Check your connection.</p></div>`; })));
+  unsub = () => subs.forEach((u) => u());
+}
 // ---------------- Page 1: To-do ----------------
 let todos = [], doneOpen = false;
 const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
