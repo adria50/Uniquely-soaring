@@ -47,6 +47,7 @@ function checkKidsEmail() {
     if (ok) seen.setProperty("t_" + id, child);
   });
   cleanupSeen(seen);
+  processFillNotes();
 }
 
 function whichChild(msgs) {
@@ -106,4 +107,37 @@ function cleanupSeen(seen) {
   const keys = Object.keys(all);
   if (keys.length < 400) return;
   keys.slice(0, keys.length - 300).forEach(function (k) { seen.deleteProperty(k); });
+}
+
+// ---------- Claude's fill-ins ----------
+// Claude leaves a draft in Gmail with subject "US-FILL <child> <todoId>" and a body that is
+// base64 of {"ask": "...", "due": "YYYY-MM-DD", "reply": "..."}. This copies it onto the
+// to-do and deletes the draft. If the to-do isn't on the site yet, the draft waits for next time.
+function processFillNotes() {
+  GmailApp.getDrafts().forEach(function (d) {
+    const msg = d.getMessage();
+    const m = String(msg.getSubject()).match(/^US-FILL\s+(EdW|AW|EzW)\s+(gm-[A-Za-z0-9]+)/);
+    if (!m) return;
+    let data;
+    try {
+      const raw = msg.getPlainBody().replace(/[^A-Za-z0-9+/=]/g, "");
+      data = JSON.parse(Utilities.newBlob(Utilities.base64Decode(raw)).getDataAsString("UTF-8"));
+    } catch (e) { Logger.log("Bad fill note " + m[2] + ": " + e); return; }
+    const fields = {
+      ask: { stringValue: String(data.ask || "") },
+      reply: { stringValue: String(data.reply || "") },
+      filled: { booleanValue: true }
+    };
+    const mask = ["ask", "reply", "filled"];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(data.due || "")) { fields.due = { stringValue: data.due }; mask.push("due"); }
+    const url = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/clients/" +
+      m[1] + "/todos/" + m[2] + "?currentDocument.exists=true&" + mask.map(function (f) { return "updateMask.fieldPaths=" + f; }).join("&");
+    const res = UrlFetchApp.fetch(url, {
+      method: "patch", contentType: "application/json",
+      headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+      payload: JSON.stringify({ fields: fields }), muteHttpExceptions: true
+    });
+    if (res.getResponseCode() === 200) d.deleteDraft();
+    else Logger.log("Fill note waiting " + m[2] + " (" + res.getResponseCode() + ")");
+  });
 }
