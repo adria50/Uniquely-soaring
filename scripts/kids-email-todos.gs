@@ -17,7 +17,8 @@ const PROJECT = "uniquely-soaring";
 const KIDS_INBOX = "3weissburgs@gmail.com";
 const SUPERVISORS = {
   "ujourni.soaring@gmail.com": "AW",
-  "dlipscomb.soaring@gmail.com": "EzW"
+  "dlipscomb.soaring@gmail.com": "EzW",
+  "dlipsmic@gmail.com": "EzW"          // Dee's other address
 };
 const NO_SUPERVISOR_CHILD = "EdW";
 const TEAM = ["adriaweissburg@gmail.com", KIDS_INBOX].concat(Object.keys(SUPERVISORS));
@@ -107,6 +108,32 @@ function cleanupSeen(seen) {
   const keys = Object.keys(all);
   if (keys.length < 400) return;
   keys.slice(0, keys.length - 300).forEach(function (k) { seen.deleteProperty(k); });
+}
+
+// ---------- Fixing a to-do that landed on the wrong child ----------
+// Copies clients/{fromChild}/todos/{todoId} to clients/{toChild}/todos/{todoId}, then removes the old one.
+function moveTodo(fromChild, toChild, todoId) {
+  const base = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/clients/";
+  const auth = { Authorization: "Bearer " + ScriptApp.getOAuthToken() };
+  const got = UrlFetchApp.fetch(base + fromChild + "/todos/" + todoId, { headers: auth, muteHttpExceptions: true });
+  if (got.getResponseCode() !== 200) { Logger.log("Not found on " + fromChild + ": " + todoId); return; }
+  const fields = JSON.parse(got.getContentText()).fields;
+  const put = UrlFetchApp.fetch(base + toChild + "/todos?documentId=" + todoId, {
+    method: "post", contentType: "application/json", headers: auth,
+    payload: JSON.stringify({ fields: fields }), muteHttpExceptions: true
+  });
+  if (put.getResponseCode() !== 200 && put.getResponseCode() !== 409) {
+    Logger.log("Couldn't add to " + toChild + " (" + put.getResponseCode() + "): " + put.getContentText().slice(0, 300));
+    return;
+  }
+  UrlFetchApp.fetch(base + fromChild + "/todos/" + todoId, { method: "delete", headers: auth, muteHttpExceptions: true });
+  PropertiesService.getScriptProperties().setProperty("t_" + todoId.replace(/^gm-/, ""), toChild);
+  Logger.log("Moved " + todoId + " from " + fromChild + " to " + toChild);
+}
+
+// One-time fix: Ezriel's weekly summary (Dec 4) landed on Edward's tab.
+function fixEzrielSummary() {
+  moveTodo("EdW", "EzW", "gm-1a24365b4fb317fc");
 }
 
 // ---------- Claude's fill-ins ----------
