@@ -389,3 +389,6 @@ button.chip { border: 0; padding: 8px 14px; font-size: .9rem; margin-top: 0; }
 .email-more summary { cursor: pointer; color: var(--muted); }
 .email-more p { margin: 6px 0; }
 .email-reply { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.email-reply-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: .95rem; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
+.send-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+.email-sent { color: var(--muted); font-size: .85rem; }

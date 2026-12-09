@@ -366,7 +366,7 @@ function renderReview() {
     }));
     late.sort(byDue); mine.sort(byDue);
     const r = (x) => `<div class="todo-row"><button class="check" aria-label="Mark done" data-cid="${esc(x.cid)}" data-id="${esc(x.id)}"></button>
-      <div class="todo-text"><span class="chip">${esc(x.cid)}</span> ${esc(x.text)}<div>${dueLabel(x.due)}</div>${emailBits(x)}</div></div>`;
+      <div class="todo-text"><span class="chip">${esc(x.cid)}</span> ${esc(x.text)}<div>${dueLabel(x.due)}</div>${emailBits(x, x.cid)}</div></div>`;
     const sup = (id) => (REVIEWS[id] && REVIEWS[id].with) || "";
     $("rev-wrap").innerHTML = `
       <div class="card"><h2>Past due with a supervisor <span class="count">${late.length}</span></h2>
@@ -407,21 +407,52 @@ function renderTodo(client, path) {
 }
 
 // Email to-dos (added by the Google script): who wrote, subject, link; Claude fills in what they want + a suggested reply
-function emailBits(t) {
+// "Send reply" sends the suggested reply from 3weissburgs, through a small Google script in that account.
+const SEND_URL = ""; // the 3weissburgs web app link goes here once it's set up
+const SENDERS = { "adriaweissburg@gmail.com": "*", "dlipscomb.soaring@gmail.com": "EzW", "ujourni.soaring@gmail.com": "AW" };
+function canSend(cid) {
+  const s = SENDERS[String((me.user && me.user.email) || "").toLowerCase()];
+  return !!SEND_URL && !!s && (s === "*" || s === cid);
+}
+function emailBits(t, cid) {
   const e = t.email; if (!e) return "";
   const link = me.admin && e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">Open email</a>` : "";
+  const sent = t.sentAt ? `<p class="email-sent">✓ Reply sent ${esc(new Date(t.sentAt).toLocaleDateString([], { month: "short", day: "numeric" }))}${t.sentBy ? " by " + esc(t.sentBy.split("@")[0]) : ""}</p>` : "";
+  const sendBox = t.reply && !t.sentAt && t.status !== "done" && canSend(cid)
+    ? `<textarea class="email-reply-edit" id="rep-${esc(cid)}-${esc(t.id)}" rows="6" aria-label="Reply">${esc(t.reply)}</textarea>
+       <div class="send-row"><button class="btn primary small" type="button" data-send="${esc(t.id)}" data-scid="${esc(cid)}">Send reply</button><span class="send-msg muted small"></span></div>`
+    : (t.reply ? `<p class="email-reply">${esc(t.reply)}</p>` : "");
   const more = (t.ask || t.reply) ? `<details class="email-more"><summary>${t.reply ? "What they want + suggested reply" : "What they want"}</summary>
       ${t.ask ? `<p><b>What they want:</b> ${esc(t.ask)}</p>` : ""}
-      ${t.reply ? `<p><b>Suggested reply:</b></p><p class="email-reply">${esc(t.reply)}</p>` : ""}</details>`
+      ${t.reply ? `<p><b>${t.sentAt ? "Reply:" : "Suggested reply:"}</b></p>${sendBox}` : ""}${sent}</details>`
     : `<div class="email-wait">Details coming soon</div>`;
   return `<div class="email-from">✉️ ${esc(e.from || "")}${link}</div>${more}`;
 }
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-send]"); if (!b) return;
+  const cid = b.dataset.scid, id = b.dataset.send, msg = b.parentElement.querySelector(".send-msg");
+  const box = document.getElementById("rep-" + cid + "-" + id); const text = box ? box.value.trim() : "";
+  if (!text) { msg.textContent = "The reply is empty."; return; }
+  if (/\[[^\]]*\]/.test(text)) { msg.textContent = "Fill in the [blanks] first."; return; }
+  const ref = doc(db, "clients", cid, "todos", id);
+  const t = (await getDoc(ref)).data() || {}; const e = t.email || {};
+  if (!confirm(`Send this reply to ${e.from || "them"} from the kids' email (3weissburgs)?`)) return;
+  b.disabled = true; msg.textContent = "Sending…";
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    const r = await fetch(SEND_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ idToken, child: cid, subject: e.subject || "", from: e.from || "", msgId: e.msgId || "", reply: text }) });
+    const res = await r.json();
+    if (!res.ok) { msg.textContent = res.error || "Couldn't send. Try again."; b.disabled = false; return; }
+    await updateDoc(ref, { reply: text, sentAt: Date.now(), sentBy: me.user.email, status: "done", doneAt: Date.now() });
+  } catch (err) { msg.textContent = "Couldn't send. Check your connection and try again."; b.disabled = false; }
+});
 
 function row(t, client) {
   const done = t.status === "done";
   return `<div class="todo-row" data-done="${done}">
     <button class="check" aria-label="${done ? "Mark not done" : "Mark done"}" data-act="toggle" data-id="${esc(t.id)}">${done ? "✓" : ""}</button>
-    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · for the admin meeting</span>` : ""}${emailBits(t)}</div>
+    <div class="todo-text"><div>${esc(t.text)}</div>${done ? "" : dueLabel(t.due)}${t.help && !done ? `<span class="help-tag">🙋 Show me · for the admin meeting</span>` : ""}${emailBits(t, client.id)}</div>
     <select aria-label="Move" data-act="move" data-id="${esc(t.id)}">
       <option value="">⋯</option>
       ${t.status !== "todo" ? '<option value="todo">Move to To-do</option>' : ""}
