@@ -1132,7 +1132,8 @@ function blockCard(it, d, isToday) {
     if (nm >= s0 && nm < e0) badge = `<span class="badge">Due now</span>`;
   }
   const count = isToday && st.length ? `<span class="prog-count${all ? " all" : ""}">${all ? "✓" : nDone + "/" + st.length}</span>` : "";
-  return `<div role="button" tabindex="0" class="card blk-card tap-row${coverOf(it).kind === "gap" ? " is-gap" : ""}${badge.includes("Due now") ? " is-now" : ""}" data-blk="${esc(it._plan)}|${it._i}|${dateKey(d)}">
+  const ck = CAL[calKind(it, curClient)] || CAL.prog;
+  return `<div role="button" tabindex="0" class="card blk-card tap-row${badge.includes("Due now") ? " is-now" : ""}" style="background:${ck[1]};border-color:${ck[1]};border-left:8px solid ${ck[2]};" title="${esc(ck[0])}" data-blk="${esc(it._plan)}|${it._i}|${dateKey(d)}">
     <div class="blk-top"><span class="muted small">${lenText(it)} ${badge}</span>${whoChip(it)}</div>
     <div class="blk-row"><div class="blk-title">${esc(blockTitle(it, d))}</div>${count}</div>
     ${st.length ? `<div class="step-dots">${st.map((x) => `<span class="step-dot${mark(x) === "done" ? " ok" : mark(x) === "skip" ? " skip" : ""}" title="${esc(x)}">${stepIcon(x) || esc(x.trim().charAt(0).toUpperCase())}</span>`).join("")}</div>` : ""}
@@ -1159,6 +1160,7 @@ function drawSchedule(client) {
     <div class="day-head"><div><h2 class="big-day">${DAYS[days[di].getDay()]}</h2><div class="muted">${fmt(days[di])}${isToday ? "" : " · preview, data is taken on the day"}</div></div>${isToday ? `<div class="big-clock" data-usclock>${nowClock()}</div>` : ""}</div>
     <div class="days">${days.map((d, i) => `<button class="day${dateKey(d) === today ? " is-today-btn" : ""}" aria-pressed="${i === di}" data-dpick="${i}">${DAYS[d.getDay()].slice(0, 3)}${dateKey(d) === today ? " •" : ""}</button>`).join("")}</div>
     ${itemsOn(days[di]).map((it) => blockCard(it, days[di], isToday)).join("") || `<div class="card"><p class="muted">Nothing scheduled.</p></div>`}
+    <div class="legend">${[...new Set(itemsOn(days[di]).map((it) => calKind(it, client.id)))].map((k) => `<span class="cal-key"><i style="background:${CAL[k][1]};border-color:${CAL[k][2]}"></i>${CAL[k][0]}</span>`).join("")}</div>
     ${isToday ? `<p class="hint" style="text-align:center">Tap a block to see its steps. The icons turn green when staff mark a step done, and gray when skipped.</p>` : ""}`;
   const soon = upcoming.filter((u) => u.date >= dateKey(new Date())).slice(0, 6);
   if (soon.length) $("page").insertAdjacentHTML("afterbegin", `<div class="card"><h2>Coming up</h2>${soon.map((u) => `<div class="block-row"><div class="block-time">${esc(niceDate(u.date))}</div><div class="block-main">${esc(u.t)}</div></div>`).join("")}</div>`);
