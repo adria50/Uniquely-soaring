@@ -1032,6 +1032,7 @@ function calKind(it, clientId) {
   if (it.open) return "gap";
   const t = it.t || "", c = it.cover || "", both = t + " " + c;
   if (/respite/i.test(both)) return "resp";
+  if (/\b(sleep|bedtime)\b/i.test(t)) return "ihss"; // the 8-hour sleep block shows blue
   if (/free time|asleep|own time|on (her|his) own|dinner and hygiene/i.test(t)) return "free";
   if (/after.?school|evening skills|\bILS\b|\bAST\b|ABA/i.test(both) || (clientId === "EdW" && /morning/i.test(t))) return "teal";
   if (/IHSS|overnight|weekend with/i.test(both)) return "ihss";
