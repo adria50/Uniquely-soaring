@@ -408,7 +408,7 @@ function renderTodo(client, path) {
 
 // Email to-dos (added by the Google script): who wrote, subject, link; Claude fills in what they want + a suggested reply
 // "Send reply" sends the suggested reply from 3weissburgs, through a small Google script in that account.
-const SEND_URL = ""; // the 3weissburgs web app link goes here once it's set up
+const SEND_URL = "https://script.google.com/macros/s/AKfycbxYHEgLqLQNTKR3NxUurXgJgwAAZflg65JndDRQxdeVCWwikYAFppoV1JD-79tBJaAt/exec";
 const SENDERS = { "adriaweissburg@gmail.com": "*", "dlipscomb.soaring@gmail.com": "EzW", "ujourni.soaring@gmail.com": "AW" };
 function canSend(cid) {
   const s = SENDERS[String((me.user && me.user.email) || "").toLowerCase()];
