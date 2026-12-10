@@ -426,3 +426,28 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .stp-move .link[disabled] { opacity: .25; }
 .step-dot.sm { width: 32px; height: 32px; font-size: .95rem; flex: none; }
 .stp-name { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+
+/* Staff · all kids */
+.kid-tag { display: inline-block; font-size: .75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin: 2px 4px 0 0; }
+.sb-person { border-top: 1px solid var(--line); padding: 12px 0; }
+.sb-person.warn { background: #fdf3f1; margin: 0 -12px; padding: 12px; border-radius: 10px; }
+.sb-head { display: flex; width: 100%; gap: 10px; align-items: flex-start; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sb-name { flex: 1; min-width: 0; }
+.sb-total { flex: none; font-weight: 700; white-space: nowrap; }
+.sb-total .chev { margin-left: 6px; color: var(--muted); }
+.sb-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+.sb-cell { text-align: center; border-radius: 8px; padding: 4px 0 3px; font-size: .75rem; background: #f1efe8; color: var(--muted); line-height: 1.2; }
+.sb-cell b { display: block; color: var(--ink); font-size: .9rem; }
+.sb-cell.busy { background: #fff2cc; }
+.sb-cell.over { background: #fbe0dc; }
+.sb-cell.over b { color: var(--error); }
+.sb-dots { display: flex; justify-content: center; gap: 2px; height: 6px; margin-top: 2px; }
+.sb-dots i { width: 6px; height: 6px; border-radius: 50%; }
+.sb-warn { color: var(--error); font-size: .88rem; font-weight: 600; margin: 6px 0 0; }
+.sb-detail { margin-top: 10px; }
+.sb-day { padding: 8px 0; border-top: 1px dashed var(--line); font-size: .92rem; }
+.sb-shift { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.sb-shift .link { margin-left: auto; }
+.sb-form select { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+.sb-result { margin-top: 14px; }
+.sb-result:not(.notice) { background: #eef8f1; border: 1px solid #cfe9d8; border-radius: 12px; padding: 14px; }

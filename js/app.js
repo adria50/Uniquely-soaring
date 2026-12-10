@@ -162,6 +162,7 @@ function route() {
   if (me.staffName && !me.admin) return renderStaffHome();
   if (location.hash === "#/mine") return renderStaffHome();
   if (location.hash === "#/review" && me.admin) return renderReview();
+  if (location.hash === "#/staff" && (me.admin || me.supTab)) return renderStaffBoard();
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
@@ -174,7 +175,7 @@ function renderHome() {
   if (me.clients.length === 1 && !me.admin) { location.hash = "#/c/" + me.clients[0].id + "/todo"; return; }
   $("who").textContent = me.user.displayName || me.user.email;
   $("who-email").textContent = me.user.email;
-  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
+  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a><a class="client-card mine-card" href="#/staff"><span>👥 Staff · all kids</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
     ? me.clients.map((c) => `<a class="client-card" href="#/c/${esc(c.id)}/todo"><span>${esc(c.label)}</span><span aria-hidden="true">›</span></a>`).join("")
     : `<p class="muted">${me.admin ? "No clients yet. Tap Import to add one." : "Your access is being set up. Once it's ready, you'll see your client here."}</p>`);
   $("admin-tools").hidden = !me.admin;
@@ -1769,6 +1770,8 @@ async function scheduleEditor(client) {
       if (w.length === 5) { delete item.w; delete item.wk; } else { item.w = w; if (d.some((x) => [0, 5, 6].includes(x))) item.wk = "weekend"; }
       if (!item.sb) delete item.sb;
       const next = items.slice(); if (edItem >= 0) next[edItem] = item; else next.push(item);
+      const warn = await crossKidWarnings(client.id, edPlan, next, item).catch(() => []);
+      if (warn.length && !confirm(`Heads up, across all the kids:\n\n${warn.join("\n")}\n\nSave anyway?`)) return;
       try { await setDoc(ref, { items: next }); if (edReturn) return leave(); edItem = null; again(); } catch (err) { $("it-msg").textContent = "Didn't save. Check your connection."; }
     };
   }
@@ -2097,6 +2100,208 @@ function hoursCheck() {
     return `<div class="block-row${warn.length ? " is-gap" : ""}"><div class="block-main"><b>${esc(nameOf(w))}</b><div class="muted small">${h(v.total)} hrs this week · longest day ${h(maxDay)} hrs · ${nDays} day${nDays > 1 ? "s" : ""}</div></div>${warn.length ? `<span class="who gap">${esc(warn.join(", "))}</span>` : `<span class="who staff">OK</span>`}</div>`;
   });
   return rows.length ? `<div class="card"><h2>Hours check</h2><p class="hint">This week, from the schedule. Limits: 40 hrs a week, 8 hrs a day, not all 7 days.</p>${rows.join("")}</div>` : "";
+}
+
+// ================= Staff · all kids (shared by every supervisor) =================
+// One list of everyone who works with EdW, AW or EzW, their booked hours across all three kids,
+// when they're open, and warnings for over 8 hrs a day, over 40 hrs a week, 7 days in a row,
+// or two shifts at the same time. Everyone can see everyone; each supervisor changes only her own client's shifts.
+const KID_IDS = ["EdW", "AW", "EzW"];
+const KID_COLORS = { EdW: ["#dbe8fd", "#2b5ea8"], AW: ["#fde2d6", "#a24a1f"], EzW: ["#d4f0d8", "#2e7d3e"], new: ["#fff0b3", "#7a5a00"] };
+const kidTag = (k) => `<span class="kid-tag" style="background:${KID_COLORS[k][0]};color:${KID_COLORS[k][1]}">${k === "new" ? "New" : k}</span>`;
+const hrs = (m) => Math.round(m / 6) / 10;
+const NOT_PEOPLE = /school|program|staff$|ethos|internship|no one/i;
+const canEditKid = (kid) => me.admin || (!!supFor(kid) && me.supTab === supFor(kid).id);
+let board = null, boardWk = 0, boardOpen = null, boardTry = null;
+
+async function loadKid(id) {
+  const [cur, sdp, top, staff] = await Promise.all([
+    getDoc(doc(db, "clients", id, "schedule", "current")),
+    getDoc(doc(db, "clients", id, "schedule", "sdp")),
+    getDoc(doc(db, "clients", id)),
+    getDocs(collection(db, "clients", id, "staff"))
+  ]);
+  const timeoff = await loadTimeOff(["clients", id, "timeoff"]);
+  const fixEnd = (list) => list.map((it) => it.tasks && it.tasks.length ? { ...it, e: it.tasks.reduce((m, t) => (mins(t.e) > mins(m) ? t.e : m), it.e) } : it);
+  return {
+    id,
+    current: fixEnd(cur.exists() ? cur.data().items || [] : []).map((it, i) => ({ ...it, _plan: "current", _i: i })),
+    sdp: fixEnd(sdp.exists() ? sdp.data().items || [] : []).map((it, i) => ({ ...it, _plan: "sdp", _i: i })),
+    switchDate: top.exists() ? top.data().switchDate || null : null,
+    staff: staff.docs.map((d) => ({ id: d.id, ...d.data() })),
+    timeoff
+  };
+}
+async function loadBoard() {
+  const kids = {}, missing = [];
+  await Promise.all(KID_IDS.map(async (id) => { try { kids[id] = await loadKid(id); } catch (e) { missing.push(id); } }));
+  board = { kids, missing: KID_IDS.filter((id) => missing.includes(id)) };
+  return board;
+}
+function kidBlocks(k, date) {
+  const plan = k.switchDate && dateKey(date) >= k.switchDate && k.sdp.length ? "sdp" : "current";
+  const list = k[plan].length ? k[plan] : k.current.length ? k.current : k.sdp;
+  return list.filter((it) => applies(it, date));
+}
+// Everyone, merged across the three kids' staff lists (Jay on AW's list = Jay on EdW's list)
+function boardPeople(b) {
+  const ppl = [];
+  const find = (who) => ppl.find((p) => p.recs.some((r) => isStaff(r, who)));
+  Object.values(b.kids).forEach((k) => k.staff.forEach((rec) => {
+    if (!rec.name) return;
+    const key = nickOf(rec).toLowerCase();
+    let p = ppl.find((x) => x.key === key);
+    if (!p) { p = { key, name: rec.name, recs: [], agencies: new Set(), kids: new Set(), contact: "" }; ppl.push(p); }
+    p.recs.push(rec); if (rec.name.length > p.name.length) p.name = rec.name;
+    (rec.agencies || []).forEach((a) => p.agencies.add(a)); p.kids.add(k.id); if (!p.contact && rec.contact) p.contact = rec.contact;
+  }));
+  // Names on a schedule that aren't on any staff list yet
+  Object.values(b.kids).forEach((k) => [...k.current, ...k.sdp].forEach((it) => {
+    const c = coverOf(it); if (c.kind !== "staff" || !c.who || NOT_PEOPLE.test(c.who)) return;
+    const p = find(c.who); if (p) { p.kids.add(k.id); return; }
+    ppl.push({ key: c.who.toLowerCase(), name: c.who, recs: [{ name: c.who }], agencies: new Set(), kids: new Set([k.id]), contact: "", noRec: true });
+  }));
+  return ppl.sort((a, b2) => a.name.localeCompare(b2.name));
+}
+function shiftsOn(b, p, date) {
+  const out = [];
+  Object.values(b.kids).forEach((k) => kidBlocks(k, date).forEach((it) => {
+    const c = coverOf(it); if (c.kind !== "staff" || !it.s || !it.e || !p.recs.some((r) => isStaff(r, c.who))) return;
+    const a = mins(it.s), e0 = it.e === "24:00" ? 1440 : mins(it.e), e = e0 > a ? e0 : e0 + 1440;
+    out.push({ kid: k.id, it, a, b: e, m: e - a, svc: SVC_SHORT(c.svc || it.t), off: !!offFor(k.timeoff, c.who, date, it) });
+  }));
+  return out.sort((x, y) => x.a - y.a);
+}
+// One person's week (Mon–Sun), looking back 6 days to count days in a row.
+// extra = a shift being tried out: {date: "YYYY-MM-DD", a, b}
+function personWeek(b, p, ws, extra) {
+  const days = [];
+  for (let i = -6; i < 7; i++) {
+    const d = new Date(ws); d.setDate(d.getDate() + i);
+    const sh = shiftsOn(b, p, d);
+    if (extra && extra.date === dateKey(d)) { sh.push({ kid: "new", it: null, a: extra.a, b: extra.b, m: extra.b - extra.a, svc: "Shift you're checking", off: false, isNew: true }); sh.sort((x, y) => x.a - y.a); }
+    days.push({ d, i, sh, m: sh.filter((s) => !s.off).reduce((t, s) => t + s.m, 0) });
+  }
+  const week = days.filter((x) => x.i >= 0);
+  const total = week.reduce((t, x) => t + x.m, 0);
+  const warn = [];
+  week.forEach((x) => {
+    const dn = DAYS[x.d.getDay()].slice(0, 3);
+    if (x.m > 480) warn.push(`Over 8 hrs on ${dn} (${hrs(x.m)})`);
+    const on = x.sh.filter((s) => !s.off);
+    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) if (on[j].a < on[i].b) warn.push(`Two places at once on ${dn} (${on[i].kid === "new" ? "new shift" : on[i].kid} and ${on[j].kid === "new" ? "new shift" : on[j].kid})`);
+  });
+  if (total > 2400) warn.push(`Over 40 hrs this week (${hrs(total)})`);
+  let run = 0, maxRun = 0;
+  days.forEach((x) => { run = x.m > 0 ? run + 1 : 0; if (x.i >= 0) maxRun = Math.max(maxRun, run); });
+  if (maxRun >= 7) warn.push("7 days in a row");
+  return { week, total, warn };
+}
+// Open times between 7am and 10pm, in plain words
+function openText(sh) {
+  const on = sh.filter((s) => !s.off); if (!on.length) return "Open all day";
+  const gaps = []; let t = 420;
+  on.forEach((s) => { if (s.a > t) gaps.push([t, s.a]); t = Math.max(t, s.b); });
+  if (t < 1320) gaps.push([t, 1320]);
+  const hm = (m) => fmtHM(String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"));
+  const txt = gaps.filter(([a, z]) => z - a >= 30).map(([a, z]) => a === 420 ? `before ${hm(z)}` : z === 1320 ? `after ${hm(a)}` : `${hm(a)}–${hm(z)}`);
+  return txt.length ? "Open " + txt.join(", ") : "No open time";
+}
+
+function renderStaffBoard() {
+  show("client"); $("client-title").textContent = "Staff · all kids"; $("back-home").hidden = false; $("page-tabs").innerHTML = "";
+  $("page").innerHTML = `<p class="muted">Loading…</p>`;
+  loadBoard().then(drawStaffBoard).catch(() => { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load staff. Check your connection.</p></div>`; });
+}
+function drawStaffBoard() {
+  const b = board, ppl = boardPeople(b), ws = weekStart(boardWk);
+  const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const we = new Date(ws); we.setDate(we.getDate() + 6);
+  const rows = ppl.map((p) => ({ p, w: personWeek(b, p, ws) }));
+  const flagged = rows.filter((r) => r.w.warn.length).length;
+  const tryP = boardTry && ppl.find((p) => p.key === boardTry.key);
+  let tryHTML = "";
+  if (boardTry && tryP) {
+    const [y, mo, da] = boardTry.date.split("-").map(Number), td = new Date(y, mo - 1, da);
+    const a = mins(boardTry.s), e0 = mins(boardTry.e), e = e0 > a ? e0 : e0 + 1440;
+    const tws = new Date(td); tws.setDate(tws.getDate() - ((tws.getDay() + 6) % 7));
+    const before = personWeek(b, tryP, tws), after = personWeek(b, tryP, tws, { date: boardTry.date, a, b: e });
+    const day = after.week.find((x) => dateKey(x.d) === boardTry.date);
+    const fresh = after.warn.filter((w) => !before.warn.includes(w));
+    tryHTML = `<div class="sb-result ${after.warn.length ? "notice" : ""}">
+      <b>${esc(nickOf(tryP.recs[0]))} on ${DAYS[td.getDay()]}, ${fmt(td)}</b>
+      ${day.sh.map((s) => `<div class="sb-shift">${kidTag(s.kid)} ${fmtHM(s.isNew ? boardTry.s : s.it.s)}–${fmtHM(s.isNew ? boardTry.e : s.it.e)} <span class="muted small">${esc(s.svc)}${s.off ? " · off" : ""}</span></div>`).join("")}
+      <p class="small" style="margin:8px 0 0">That day: <b>${hrs(day.m)} hrs</b> · That week: <b>${hrs(after.total)} hrs</b></p>
+      ${after.warn.length ? `<p class="sb-warn">${esc(after.warn.join(" · "))}</p>${fresh.length ? "" : `<p class="small muted" style="margin:4px 0 0">These were already there before this shift.</p>`}` : `<p class="small ok" style="margin:6px 0 0"><b>Looks fine ✓</b> Under 8 hrs that day, under 40 that week, and a day off in the last 7.</p>`}
+    </div>`;
+  }
+  const personHTML = ({ p, w }) => {
+    const open = boardOpen === p.key;
+    const strip = w.week.map((x) => `<div class="sb-cell ${x.m > 480 ? "over" : x.m ? "busy" : ""}">${DAYS[x.d.getDay()].slice(0, 2)}<b>${x.m ? hrs(x.m) : "–"}</b><span class="sb-dots">${[...new Set(x.sh.filter((s) => !s.off).map((s) => s.kid))].map((k) => `<i style="background:${KID_COLORS[k][1]}"></i>`).join("")}</span></div>`).join("");
+    const detail = open ? `<div class="sb-detail">
+      ${p.contact ? `<div class="small"><a href="mailto:${esc(p.contact)}">${esc(p.contact)}</a></div>` : ""}
+      ${p.noRec ? `<p class="small muted">On a schedule, but not on a staff list yet.</p>` : ""}
+      ${w.week.map((x) => `<div class="sb-day"><b>${DAYS[x.d.getDay()].slice(0, 3)} ${x.d.getMonth() + 1}/${x.d.getDate()}</b>${x.m ? ` <span class="muted small">· ${hrs(x.m)} hrs</span>` : ""}
+        ${x.sh.map((s) => `<div class="sb-shift">${kidTag(s.kid)} <span>${fmtHM(s.it.s)}–${fmtHM(s.it.e)}</span> <span class="muted small">${esc(s.svc)}${s.off ? " · time off" : ""}</span>${canEditKid(s.kid) ? `<button class="link" type="button" data-bedit="${s.kid}|${s.it._plan}|${s.it._i}">Change</button>` : ""}</div>`).join("")}
+        <div class="small muted">${esc(openText(x.sh))}</div></div>`).join("")}
+    </div>` : "";
+    return `<div class="sb-person${w.warn.length ? " warn" : ""}">
+      <button class="sb-head" type="button" data-bopen="${esc(p.key)}" aria-expanded="${open}">
+        <span class="sb-name"><b>${esc(p.name)}</b><span class="muted small"> ${p.agencies.size ? "· " + esc([...p.agencies].join(", ")) : ""}</span><br>${[...p.kids].sort().map(kidTag).join("")}</span>
+        <span class="sb-total">${hrs(w.total)} hrs<span class="chev">${open ? "⌃" : "›"}</span></span></button>
+      ${w.warn.length ? `<div class="sb-warn">${esc(w.warn.join(" · "))}</div>` : ""}
+      <div class="sb-strip">${strip}</div>${detail}</div>`;
+  };
+  const t = boardTry || {};
+  $("page").innerHTML = `
+    <div class="card">
+      <p class="hint" style="margin:0">Everyone who works with ${KID_IDS.map(kidTag).join("")}. You can see everyone. You can change only your own client's shifts.</p>
+      ${b.missing.length ? `<div class="notice small">You can't see ${esc(b.missing.join(" and "))} here yet. Adria is opening that up.</div>` : ""}
+    </div>
+    <div class="card">
+      <h2>Check a shift first</h2>
+      <p class="hint">Before you book someone, see if it would put them over.</p>
+      <form id="sb-form" class="edit-form sb-form">
+        <label for="sb-p">Who</label><select id="sb-p">${ppl.map((p) => `<option value="${esc(p.key)}" ${t.key === p.key ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+        <label for="sb-d">Day</label><input id="sb-d" type="date" required value="${esc(t.date || todayKey())}">
+        <div class="add-row"><label class="due-label">From <input id="sb-s" type="time" required value="${esc(t.s || "09:00")}"></label><label class="due-label">To <input id="sb-e" type="time" required value="${esc(t.e || "13:00")}"></label></div>
+        <button class="btn primary" type="submit">Check</button>
+      </form>
+      ${tryHTML}
+    </div>
+    <div class="card" id="sb-week">
+      <div class="week-nav"><button class="day" data-bwk="-1" aria-label="Previous week">‹</button><h2>${fmt(ws)} – ${fmt(we)}</h2><button class="day" data-bwk="1" aria-label="Next week">›</button></div>
+      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Hours booked each day. Tap a name for their shifts and open times. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
+      ${rows.map(personHTML).join("") || `<p class="muted">No staff yet.</p>`}
+    </div>`;
+  $("sb-form").onsubmit = (e) => {
+    e.preventDefault();
+    boardTry = { key: $("sb-p").value, date: $("sb-d").value, s: $("sb-s").value, e: $("sb-e").value };
+    if (!boardTry.date || !boardTry.s || !boardTry.e) return;
+    drawStaffBoard();
+  };
+  $("page").querySelectorAll("[data-bwk]").forEach((x) => (x.onclick = () => { boardWk += +x.dataset.bwk; drawStaffBoard(); $("sb-week").scrollIntoView(); }));
+  $("page").querySelectorAll("[data-bopen]").forEach((x) => (x.onclick = () => { boardOpen = boardOpen === x.dataset.bopen ? null : x.dataset.bopen; drawStaffBoard(); }));
+  $("page").querySelectorAll("[data-bedit]").forEach((x) => (x.onclick = async () => {
+    const [kid, pl, i] = x.dataset.bedit.split("|");
+    const client = me.clients.find((c) => c.id === kid) || { id: kid, label: "Client: " + kid };
+    await loadSchedule(client);
+    edPlan = pl; edItem = +i; edReturn = () => renderStaffBoard(); scheduleEditor(client); window.scrollTo({ top: 0 });
+  }));
+}
+// Used when saving a block in the schedule editor: what new problems would this cause, across all three kids?
+async function crossKidWarnings(clientId, plan, nextItems, item) {
+  const c = coverOf(item); if (c.kind !== "staff" || !c.who || NOT_PEOPLE.test(c.who)) return [];
+  const b = await loadBoard();
+  if (!b.kids[clientId]) return [];
+  const after = { ...b, kids: { ...b.kids, [clientId]: { ...b.kids[clientId], [plan]: nextItems.map((it, i) => ({ ...it, _plan: plan, _i: i })) } } };
+  const p = boardPeople(after).find((x) => x.recs.some((r) => isStaff(r, c.who))) || { recs: [{ name: c.who }] };
+  const out = [];
+  for (let w = 0; w < 5; w++) {
+    const ws = weekStart(w), before = personWeek(b, p, ws).warn;
+    personWeek(after, p, ws).warn.filter((x) => !before.includes(x)).forEach((x) => out.push(`Week of ${ws.getMonth() + 1}/${ws.getDate()}: ${x}`));
+  }
+  return out;
 }
 
 // ---------------- Import (Adria only) ----------------
