@@ -2123,6 +2123,22 @@ async function importText(text) {
       out.textContent = "Fixed ✓"; out.dataset.kind = "ok";
       return true;
     }
+    // Add blocks to a schedule without touching the others, e.g. {"add":{"plans":["current","sdp"],"items":[...]}}
+    // A block already there (same days and times) is skipped.
+    if (data.add) {
+      const plansIn = (data.add.plans || []).filter((p) => ["current", "sdp"].includes(p));
+      if (!plansIn.length || !Array.isArray(data.add.items) || !data.add.items.length) throw new Error("bad add");
+      let n = 0;
+      for (const pl of plansIn) {
+        const ref = doc(db, "clients", data.client, "schedule", pl), snap = await getDoc(ref);
+        const items = (snap.exists() && snap.data().items) || [];
+        const fresh = data.add.items.filter((a) => !items.some((it) => it.s === a.s && it.e === a.e && (a.d || []).every((x) => (it.d || []).includes(x))));
+        if (fresh.length) { await setDoc(ref, { items: items.concat(fresh) }, { merge: true }); n += fresh.length; }
+      }
+      out.textContent = n ? `Added ${n} block${n > 1 ? "s" : ""} ✓` : "Already there ✓"; out.dataset.kind = "ok";
+      location.hash = "#/c/" + data.client + "/schedule"; route();
+      return true;
+    }
     const batch = writeBatch(db);
     const top = { label: data.label || "Client: " + data.client, updatedAt: serverTimestamp() };
     if (data.switchDate) top.switchDate = data.switchDate;
