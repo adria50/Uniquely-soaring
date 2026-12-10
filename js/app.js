@@ -971,7 +971,19 @@ function drawStaffing(client) {
 }
 
 // ---------------- Page 3: Schedule ----------------
-let schedWeek = 0, schedPlan = "auto", gridOpen = false;
+let schedWeek = 0, schedPlan = "auto", gridOpen = false, schedDay = null; // schedDay: 0 = Mon … 6 = Sun
+// Little pictures for steps, like Daily Rhythm. Matched by words in the step's name.
+const STEP_ICONS = [[/hand/i, "🧼"], [/breakfast|cook|meal/i, "🍳"], [/clean up|clean bath|bathroom/i, "🧽"], [/eat|lunch|dinner|snack/i, "🍽️"],
+  [/shower|bath/i, "🚿"], [/teeth|brush/i, "🪥"], [/cloth|dress/i, "👕"], [/hygiene|deodorant|lotion/i, "🧴"], [/laundry/i, "🧺"],
+  [/bedroom|bed/i, "🛏️"], [/budget|money/i, "💵"], [/bank/i, "🏦"], [/bill/i, "🧾"], [/menu|plan/i, "📋"], [/grocery|shop/i, "🛒"],
+  [/medic|pill/i, "💊"], [/walk|exercise/i, "🚶"], [/read/i, "📚"], [/water|plant/i, "🪴"], [/dish/i, "🍽️"], [/trash/i, "🗑️"], [/phone|call/i, "📞"]];
+const stepIcon = (t) => (STEP_ICONS.find(([re]) => re.test(t)) || [0, ""])[1];
+function lenText(it) {
+  if (!it.s || (it.s === "00:00" && it.e === "24:00")) return "All day";
+  let m = (it.e === "24:00" ? 1440 : mins(it.e)) - mins(it.s); if (m <= 0) m += 1440;
+  const h = Math.floor(m / 60), r = m % 60;
+  return `${fmtHM(it.s)} · ${h ? h + "h" : ""}${h && r ? " " : ""}${r ? r + "m" : ""}`;
+}
 function weekStart(offset) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7); return d; }
 function itemsOn(date) {
   if (schedPlan === "auto") return blocksFor(date);
@@ -1083,6 +1095,29 @@ function gridHTML(days, clientId) {
   return `<div class="grid-wrap"><div class="g-hours"><div class="g-head"></div><div class="g-body" style="height:${24 * H}px">${hours}</div></div>${cols}</div>
     <div class="legend">${legend}</div>`;
 }
+// One schedule block as a card, like a Daily Rhythm routine: time · length, title, a round icon per step,
+// and on today: Due now / Done, steps colored by what staff marked, and a 0/9 count.
+const nowClock = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toLowerCase();
+setInterval(() => document.querySelectorAll("[data-usclock]").forEach((c) => (c.textContent = nowClock())), 30000);
+function blockCard(it, d, isToday) {
+  const logs = isToday ? logsFor(it, d) : [];
+  const extra = logs.flatMap((l) => l.today || []);
+  const st = stepsOf(it, d).concat(extra).filter((t, i, a) => a.indexOf(t) === i);
+  const mark = (x) => { const ms = logs.map((l) => markOf(l, x)); return ms.includes("done") ? "done" : ms.includes("skip") ? "skip" : ""; };
+  const nDone = st.filter((x) => mark(x)).length, all = st.length && nDone === st.length;
+  let badge = "";
+  if (isToday && all) badge = `<span class="badge good">Done</span>`;
+  else if (isToday && it.s && !(it.s === "00:00" && it.e === "24:00")) {
+    const nm = new Date().getHours() * 60 + new Date().getMinutes(), s0 = mins(it.s); let e0 = it.e === "24:00" ? 1440 : mins(it.e); if (e0 <= s0) e0 += 1440;
+    if (nm >= s0 && nm < e0) badge = `<span class="badge">Due now</span>`;
+  }
+  const count = isToday && st.length ? `<span class="prog-count${all ? " all" : ""}">${all ? "✓" : nDone + "/" + st.length}</span>` : "";
+  return `<div role="button" tabindex="0" class="card blk-card tap-row${coverOf(it).kind === "gap" ? " is-gap" : ""}${badge.includes("Due now") ? " is-now" : ""}" data-blk="${esc(it._plan)}|${it._i}|${dateKey(d)}">
+    <div class="blk-top"><span class="muted small">${lenText(it)} ${badge}</span>${whoChip(it)}</div>
+    <div class="blk-row"><div class="blk-title">${esc(blockTitle(it, d))}</div>${count}</div>
+    ${st.length ? `<div class="step-dots">${st.map((x) => `<span class="step-dot${mark(x) === "done" ? " ok" : mark(x) === "skip" ? " skip" : ""}" title="${esc(x)}">${stepIcon(x) || esc(x.trim().charAt(0).toUpperCase())}</span>`).join("")}</div>` : ""}
+  </div>`;
+}
 function drawSchedule(client) {
   if (!sched.current.length && !sched.sdp.length) { $("page").innerHTML = `<div class="card"><p class="muted">No schedule yet.</p></div>` + editBtn("ed-sched", "Add a schedule"); $("ed-sched").onclick = () => { edPlan = "current"; edItem = -1; scheduleEditor(client); }; return; }
   const ws = weekStart(schedWeek);
@@ -1092,6 +1127,8 @@ function drawSchedule(client) {
   const planBtns = [["auto", "By date"], ["current", "Current"], ["sdp", "SDP plan"]].filter(([k]) => k !== "sdp" || sched.sdp.length)
     .map(([k, l]) => `<button class="day" aria-pressed="${schedPlan === k}" data-plan="${k}">${l}</button>`).join("");
   const today = dateKey(new Date());
+  if (schedDay === null) schedDay = schedWeek === 0 ? (new Date().getDay() + 6) % 7 : 0;
+  const di = schedDay, isToday = dateKey(days[di]) === today;
   $("page").innerHTML = `
     <div class="card">
       <div class="week-nav"><button class="day" data-wk="-1" aria-label="Previous week">‹</button><h2>${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-wk="1" aria-label="Next week">›</button></div>
@@ -1099,18 +1136,16 @@ function drawSchedule(client) {
       <p class="hint">${schedPlan === "auto" ? (sw ? `Current schedule until ${sw}, then the SDP plan.` : "Current schedule.") : schedPlan === "sdp" ? "Showing the SDP plan for every day." : "Showing the current schedule for every day."}</p>
       <details class="grid-box" ${gridOpen ? "open" : ""} id="grid-box"><summary><span>📅 Week view</span><span class="muted small">tap to ${gridOpen ? "close" : "open"}</span></summary>${gridOpen ? gridHTML(days, client.id) : ""}</details>
     </div>
-    ${days.map((d) => { const items = itemsOn(d);
-      return `<div class="card day-card${dateKey(d) === today ? " is-today" : ""}"><h2>${DAYS[d.getDay()]} <span class="muted small">${fmt(d)}${dateKey(d) === today ? " · today" : ""}</span></h2>
-        ${items.map((it) => `<button type="button" class="block-row tap-row${coverOf(it).kind === "gap" ? " is-gap" : ""}" data-blk="${esc(it._plan)}|${it._i}|${dateKey(d)}"><div class="block-time">${timeRange(it) || "Any time"}</div>
-          <div class="block-main"><b>${esc(blockTitle(it, d))}</b>${pickNote(it, d) ? `<div class="muted small">${esc(pickNote(it, d))}</div>` : ""}${planHTML(planOn(it, d))}
-          ${(it.tasks || []).length ? `<ul class="tasks">${it.tasks.map((t) => `<li><span class="muted">${fmtHM(t.s)}–${fmtHM(t.e)}</span> ${esc(t.t)}${t.sb ? ` <span class="muted">· ${esc(t.sb)}</span>` : ""}</li>`).join("")}</ul>` : ""}
-          ${stepsOf(it, d).length ? `<div class="muted small">${stepsOf(it, d).length} step${stepsOf(it, d).length > 1 ? "s" : ""}</div>` : ""}</div>
-          ${whoChip(it)}<span class="chev">›</span></button>`).join("") || `<p class="muted">Nothing scheduled.</p>`}</div>`; }).join("")}`;
+    <div class="day-head"><div><h2 class="big-day">${DAYS[days[di].getDay()]}</h2><div class="muted">${fmt(days[di])}${isToday ? "" : " · preview, data is taken on the day"}</div></div>${isToday ? `<div class="big-clock" data-usclock>${nowClock()}</div>` : ""}</div>
+    <div class="days">${days.map((d, i) => `<button class="day${dateKey(d) === today ? " is-today-btn" : ""}" aria-pressed="${i === di}" data-dpick="${i}">${DAYS[d.getDay()].slice(0, 3)}${dateKey(d) === today ? " •" : ""}</button>`).join("")}</div>
+    ${itemsOn(days[di]).map((it) => blockCard(it, days[di], isToday)).join("") || `<div class="card"><p class="muted">Nothing scheduled.</p></div>`}
+    ${isToday ? `<p class="hint" style="text-align:center">Tap a block to see its steps. The icons turn green when staff mark a step done, and gray when skipped.</p>` : ""}`;
   const soon = upcoming.filter((u) => u.date >= dateKey(new Date())).slice(0, 6);
   if (soon.length) $("page").insertAdjacentHTML("afterbegin", `<div class="card"><h2>Coming up</h2>${soon.map((u) => `<div class="block-row"><div class="block-time">${esc(niceDate(u.date))}</div><div class="block-main">${esc(u.t)}</div></div>`).join("")}</div>`);
   $("page").insertAdjacentHTML("afterbegin", editBtn("ed-sched", "Edit schedule"));
   $("ed-sched").onclick = () => { edPlan = schedPlan === "auto" ? null : schedPlan; edItem = null; scheduleEditor(client); };
-  $("page").querySelectorAll("[data-wk]").forEach((b) => (b.onclick = () => { schedWeek += +b.dataset.wk; drawSchedule(client); }));
+  $("page").querySelectorAll("[data-wk]").forEach((b) => (b.onclick = () => { schedWeek += +b.dataset.wk; schedDay = schedWeek === 0 ? null : 0; drawSchedule(client); }));
+  $("page").querySelectorAll("[data-dpick]").forEach((b) => (b.onclick = () => { schedDay = +b.dataset.dpick; drawSchedule(client); }));
   $("page").querySelectorAll("[data-plan]").forEach((b) => (b.onclick = () => { schedPlan = b.dataset.plan; drawSchedule(client); }));
   wireBlocks(client, () => drawSchedule(client));
   $("grid-box").ontoggle = (e) => { if (e.target.open !== gridOpen) { gridOpen = e.target.open; drawSchedule(client); } };
