@@ -698,7 +698,8 @@ async function blockScreen(client, it, date, back, mode = "plan") {
   const savePlan = async (list, prompts) => {
     const sref = doc(db, "clients", client.id, "schedule", it._plan);
     const snap = await getDoc(sref); const items = (snap.exists() && snap.data().items) || [];
-    const k = items.findIndex((x) => bKey(x) === bKey(it) && JSON.stringify(x.d) === JSON.stringify(it.d) && JSON.stringify(x.w || null) === JSON.stringify(it.w || null));
+    let k = items.findIndex((x) => bKey(x) === bKey(it) && JSON.stringify(x.d) === JSON.stringify(it.d) && JSON.stringify(x.w || null) === JSON.stringify(it.w || null));
+    if (k < 0 && items[it._i] && items[it._i].t === it.t) k = it._i;
     if (k < 0) throw new Error("not found");
     const byDay = !!(it.stepsByDay && it.stepsByDay[day]) || (!(it.steps && it.steps.length) && !!DEFAULT_STEPS[client.id + "|" + it.t + "|" + day]);
     const x = { ...items[k] };
@@ -718,15 +719,19 @@ async function blockScreen(client, it, date, back, mode = "plan") {
       <h2>Steps</h2>
       ${S.length ? `<p class="hint">Set the prompt staff should use for each step. Staff see it in bold.</p>
         ${S.map((s, k) => { const cat = catOf(s), tp = targetOf(it, s);
-          return `<div class="stp-line"><div class="stp-t">${esc(s)}${cat && cat !== s ? `<small class="stp-cat">${esc(cat)}</small>` : ""}</div>
+          return `<div class="stp-line"><span class="stp-move"><button class="link" type="button" data-mv="${k}|-1" aria-label="Move ${esc(s)} up" ${k ? "" : "disabled"}>▲</button><button class="link" type="button" data-mv="${k}|1" aria-label="Move ${esc(s)} down" ${k < S.length - 1 ? "" : "disabled"}>▼</button></span>
+          <span class="step-dot sm">${stepIcon(s) || esc(s.trim().charAt(0).toUpperCase())}</span>
+          <button type="button" class="stp-t stp-name" data-ren="${k}" aria-label="Rename ${esc(s)}">${esc(s)} <span class="muted small">✏️</span>${cat && cat !== s ? `<small class="stp-cat">${esc(cat)}</small>` : ""}</button>
           <select class="pr-pick${tp ? " set" : ""}" data-tp="${k}" aria-label="Prompt for ${esc(s)}"><option value="">Set prompt</option>${PROMPTS.map(([v, l]) => `<option value="${v}"${tp === v ? " selected" : ""}>${l}</option>`).join("")}</select>
           <button class="link del" type="button" data-rm="${k}" aria-label="Take off ${esc(s)}">✕</button></div>`; }).join("")}`
-        : `<p class="muted">No steps yet. Add them from the skill list below.</p>`}
+        : `<p class="muted">No steps yet.</p>`}
+      <form class="add-row" id="stp-add" style="margin-top:10px"><input id="stp-new" placeholder="Add a step (like: Brush teeth)" aria-label="New step" autocomplete="off"><button class="btn small primary" type="submit">+ Add</button></form>
+      <p class="hint" style="margin-top:6px">Tap a step's name to rename it. ▲▼ move it. ✕ takes it off.</p>
       <div id="stp-msg" class="small" role="status"></div>
     </div>
     <div class="card">
       <h2>Skill list</h2>
-      <p class="hint">Tap a skill, then + Add the task for this block. Not listed? Type it in.</p>
+      <p class="hint">Optional: tap a skill to add one of its tasks, so the step counts toward that skill's progress.</p>
       ${skillGroups.length ? skillGroups.map((g) => `<details class="skill-grp"${skillGroups.length === 1 ? " open" : ""}><summary>${esc(g.g)}</summary>
         ${(g.items || []).map((x) => { const sk = allSkills.find((a) => a.id === x.id) || x, ts = tasksOf(sk), isOpen = openSkill === x.id;
           return `<div class="skill-item"><button class="skill-head" type="button" data-skopen="${esc(x.id)}"><span>${esc(x.t)}</span><span class="muted small">${ts.length ? ts.length + " " : ""}${isOpen ? "▴" : "▾"}</span></button>
@@ -757,6 +762,21 @@ async function blockScreen(client, it, date, back, mode = "plan") {
     $("page").querySelectorAll("[data-tp]").forEach((sel) => (sel.onchange = async () => {
       const s = S[+sel.dataset.tp], p = { ...(it.stepPrompts || {}) }; if (sel.value) p[s] = sel.value; else delete p[s];
       try { await savePlan(null, p); redraw(); } catch (e) { say("Didn't save. Check your connection."); }
+    }));
+    $("stp-add").onsubmit = async (e) => {
+      e.preventDefault(); const t = $("stp-new").value.trim(); if (!t) return;
+      if (names.has(t)) { say("That step is already there."); return; }
+      try { await addStep(t); } catch (err) { say("Didn't save. Check your connection."); }
+    };
+    $("page").querySelectorAll("[data-mv]").forEach((b) => (b.onclick = async () => {
+      const [k, dir] = b.dataset.mv.split("|").map(Number), j = k + dir; if (j < 0 || j >= S.length) return;
+      const L = S.slice(); [L[k], L[j]] = [L[j], L[k]];
+      try { await savePlan(L); redraw(); } catch (e) { say("Didn't save. Check your connection."); }
+    }));
+    $("page").querySelectorAll("[data-ren]").forEach((b) => (b.onclick = async () => {
+      const k = +b.dataset.ren, old = S[k], t = prompt("Rename this step:", old); if (t === null || !t.trim() || t.trim() === old) return;
+      const L = S.slice(); L[k] = t.trim(); const p = { ...(it.stepPrompts || {}) }; if (p[old]) { p[t.trim()] = p[old]; delete p[old]; }
+      try { await savePlan(L, p); redraw(); } catch (e) { say("Didn't save. Check your connection."); }
     }));
     $("page").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
       const s = S[+b.dataset.rm]; if (!confirm(`Take "${s}" off this block?`)) return;

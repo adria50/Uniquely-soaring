@@ -420,3 +420,8 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .blk-card.is-now { border: 2px solid var(--accent); }
 .badge { background: #fcefc2; color: #8a6200; }
 .blk-card { margin-bottom: 12px; }
+.stp-move { display: inline-flex; flex-direction: column; flex: none; }
+.stp-move .link { padding: 0 6px; font-size: .8rem; line-height: 1.2; }
+.stp-move .link[disabled] { opacity: .25; }
+.step-dot.sm { width: 32px; height: 32px; font-size: .95rem; flex: none; }
+.stp-name { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
