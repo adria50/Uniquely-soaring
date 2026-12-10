@@ -1151,6 +1151,11 @@ function drawSchedule(client) {
   const today = dateKey(new Date());
   if (schedDay === null) schedDay = schedWeek === 0 ? (new Date().getDay() + 6) % 7 : 0;
   const di = schedDay, isToday = dateKey(days[di]) === today;
+  // Weekend 1, 2, 3 … of the month on screen: weekend n is the nth Friday's weekend
+  const fri = days[4], firstFri = new Date(fri.getFullYear(), fri.getMonth(), 1 + ((5 - new Date(fri.getFullYear(), fri.getMonth(), 1).getDay() + 7) % 7));
+  const nWend = Math.floor((new Date(fri.getFullYear(), fri.getMonth() + 1, 0).getDate() - firstFri.getDate()) / 7) + 1;
+  const curWend = Math.ceil(fri.getDate() / 7), onWend = di === 5 || di === 6;
+  const wendRow = `<div class="days" role="group" aria-label="Weekends this month">${Array.from({ length: nWend }, (_, k) => `<button class="day" data-wend="${k}" aria-pressed="${onWend && curWend === k + 1}">Weekend ${k + 1}</button>`).join("")}</div>`;
   $("page").innerHTML = `
     <div class="card">
       <div class="week-nav"><button class="day" data-wk="-1" aria-label="Previous week">‹</button><h2>${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-wk="1" aria-label="Next week">›</button></div>
@@ -1160,6 +1165,7 @@ function drawSchedule(client) {
     </div>
     <div class="day-head"><div><h2 class="big-day">${DAYS[days[di].getDay()]}</h2><div class="muted">${fmt(days[di])}${isToday ? "" : " · preview, data is taken on the day"}</div></div>${isToday ? `<div class="big-clock" data-usclock>${nowClock()}</div>` : ""}</div>
     <div class="days">${days.map((d, i) => `<button class="day${dateKey(d) === today ? " is-today-btn" : ""}" aria-pressed="${i === di}" data-dpick="${i}">${DAYS[d.getDay()].slice(0, 3)}${dateKey(d) === today ? " •" : ""}</button>`).join("")}</div>
+    ${wendRow}
     ${itemsOn(days[di]).map((it) => blockCard(it, days[di], isToday)).join("") || `<div class="card"><p class="muted">Nothing scheduled.</p></div>`}
     <div class="legend">${[...new Set(itemsOn(days[di]).map((it) => calKind(it, client.id)))].map((k) => `<span class="cal-key"><i style="background:${CAL[k][1]};border-color:${CAL[k][2]}"></i>${CAL[k][0]}</span>`).join("")}</div>
     ${isToday ? `<p class="hint" style="text-align:center">Tap a block to see its steps. The icons turn green when staff mark a step done, and gray when skipped.</p>` : ""}`;
@@ -1168,6 +1174,11 @@ function drawSchedule(client) {
   $("page").insertAdjacentHTML("afterbegin", editBtn("ed-sched", "Edit schedule"));
   $("ed-sched").onclick = () => { edPlan = schedPlan === "auto" ? null : schedPlan; edItem = null; scheduleEditor(client); };
   $("page").querySelectorAll("[data-wk]").forEach((b) => (b.onclick = () => { schedWeek += +b.dataset.wk; schedDay = schedWeek === 0 ? null : 0; drawSchedule(client); }));
+  $("page").querySelectorAll("[data-wend]").forEach((b) => (b.onclick = () => {
+    const f = new Date(firstFri); f.setDate(f.getDate() + 7 * +b.dataset.wend);
+    const mon = new Date(f); mon.setDate(f.getDate() - 4);
+    schedWeek = Math.round((mon - weekStart(0)) / (7 * 864e5)); schedDay = 5; drawSchedule(client);
+  }));
   $("page").querySelectorAll("[data-dpick]").forEach((b) => (b.onclick = () => { schedDay = +b.dataset.dpick; drawSchedule(client); }));
   $("page").querySelectorAll("[data-plan]").forEach((b) => (b.onclick = () => { schedPlan = b.dataset.plan; drawSchedule(client); }));
   wireBlocks(client, () => drawSchedule(client));
