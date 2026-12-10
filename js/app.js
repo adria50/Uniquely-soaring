@@ -1141,7 +1141,6 @@ function blockCard(it, d, isToday) {
   </div>`;
 }
 function drawSchedule(client) {
-  if (!sched.current.length && !sched.sdp.length) { $("page").innerHTML = `<div class="card"><p class="muted">No schedule yet.</p></div>` + editBtn("ed-sched", "Add a schedule"); $("ed-sched").onclick = () => { edPlan = "current"; edItem = -1; scheduleEditor(client); }; return; }
   const ws = weekStart(schedWeek);
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return d; });
   const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
