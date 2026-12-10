@@ -17,7 +17,8 @@ const PROJECT = "uniquely-soaring";
 const KIDS_INBOX = "3weissburgs@gmail.com";
 const SUPERVISORS = {
   "ujourni.soaring@gmail.com": "AW",
-  "dlipscomb.soaring@gmail.com": "EzW"
+  "dlipscomb.soaring@gmail.com": "EzW",
+  "dlipsmic@gmail.com": "EzW"          // Dee's other address
 };
 const NO_SUPERVISOR_CHILD = "EdW";
 const TEAM = ["adriaweissburg@gmail.com", KIDS_INBOX].concat(Object.keys(SUPERVISORS));
@@ -48,6 +49,7 @@ function checkKidsEmail() {
   });
   cleanupSeen(seen);
   processFillNotes();
+  oneTimeCleanup();
 }
 
 function whichChild(msgs) {
@@ -109,6 +111,45 @@ function cleanupSeen(seen) {
   keys.slice(0, keys.length - 300).forEach(function (k) { seen.deleteProperty(k); });
 }
 
+// ---------- Fixing a to-do that landed on the wrong child ----------
+// Copies clients/{fromChild}/todos/{todoId} to clients/{toChild}/todos/{todoId}, then removes the old one.
+function moveTodo(fromChild, toChild, todoId) {
+  const base = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/clients/";
+  const auth = { Authorization: "Bearer " + ScriptApp.getOAuthToken() };
+  const got = UrlFetchApp.fetch(base + fromChild + "/todos/" + todoId, { headers: auth, muteHttpExceptions: true });
+  if (got.getResponseCode() !== 200) { Logger.log("Not found on " + fromChild + ": " + todoId); return; }
+  const fields = JSON.parse(got.getContentText()).fields;
+  const put = UrlFetchApp.fetch(base + toChild + "/todos?documentId=" + todoId, {
+    method: "post", contentType: "application/json", headers: auth,
+    payload: JSON.stringify({ fields: fields }), muteHttpExceptions: true
+  });
+  if (put.getResponseCode() !== 200 && put.getResponseCode() !== 409) {
+    Logger.log("Couldn't add to " + toChild + " (" + put.getResponseCode() + "): " + put.getContentText().slice(0, 300));
+    return;
+  }
+  UrlFetchApp.fetch(base + fromChild + "/todos/" + todoId, { method: "delete", headers: auth, muteHttpExceptions: true });
+  PropertiesService.getScriptProperties().setProperty("t_" + todoId.replace(/^gm-/, ""), toChild);
+  Logger.log("Moved " + todoId + " from " + fromChild + " to " + toChild);
+}
+
+// One-time cleanup, runs by itself once: Ezriel's weekly summary (Dec 4) landed on Edward's tab.
+// It's an update only, so it goes to Ezriel's tab already marked done.
+function oneTimeCleanup() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty("cleanup_dec4")) return;
+  moveTodo("EdW", "EzW", "gm-1a24365b4fb317fc");
+  const url = "https://firestore.googleapis.com/v1/projects/" + PROJECT +
+    "/databases/(default)/documents/clients/EzW/todos/gm-1a24365b4fb317fc?currentDocument.exists=true" +
+    "&updateMask.fieldPaths=status&updateMask.fieldPaths=doneAt";
+  UrlFetchApp.fetch(url, {
+    method: "patch", contentType: "application/json",
+    headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ fields: { status: { stringValue: "done" }, doneAt: { integerValue: String(Date.now()) } } }),
+    muteHttpExceptions: true
+  });
+  props.setProperty("cleanup_dec4", "1");
+}
+
 // ---------- Claude's fill-ins ----------
 // Claude leaves a draft in Gmail with subject "US-FILL <child> <todoId>" and a body that is
 // base64 of {"ask": "...", "due": "YYYY-MM-DD", "reply": "..."}. This copies it onto the
@@ -130,8 +171,16 @@ function processFillNotes() {
     };
     const mask = ["ask", "reply", "filled"];
     if (/^\d{4}-\d{2}-\d{2}$/.test(data.due || "")) { fields.due = { stringValue: data.due }; mask.push("due"); }
+    // "No reply needed" emails are just updates: mark them done so they leave the To-do list (still under Done).
+    if (/^\s*no reply needed/i.test(String(data.ask || ""))) {
+      fields.status = { stringValue: "done" };
+      fields.doneAt = { integerValue: String(Date.now()) };
+      mask.push("status", "doneAt");
+    }
+    // Use the tab the script actually put it on, in case the note guessed a different child.
+    const child = PropertiesService.getScriptProperties().getProperty("t_" + m[2].replace(/^gm-/, "")) || m[1];
     const url = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/clients/" +
-      m[1] + "/todos/" + m[2] + "?currentDocument.exists=true&" + mask.map(function (f) { return "updateMask.fieldPaths=" + f; }).join("&");
+      child + "/todos/" + m[2] + "?currentDocument.exists=true&" + mask.map(function (f) { return "updateMask.fieldPaths=" + f; }).join("&");
     const res = UrlFetchApp.fetch(url, {
       method: "patch", contentType: "application/json",
       headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
