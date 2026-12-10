@@ -1165,7 +1165,8 @@ function drawSchedule(client) {
     <div class="day-head"><div><h2 class="big-day">${DAYS[days[di].getDay()]}</h2><div class="muted">${fmt(days[di])}${isToday ? "" : " · preview, data is taken on the day"}</div></div>${isToday ? `<div class="big-clock" data-usclock>${nowClock()}</div>` : ""}</div>
     <div class="days">${days.map((d, i) => `<button class="day${dateKey(d) === today ? " is-today-btn" : ""}" aria-pressed="${i === di}" data-dpick="${i}">${DAYS[d.getDay()].slice(0, 3)}${dateKey(d) === today ? " •" : ""}</button>`).join("")}</div>
     ${wendRow}
-    ${itemsOn(days[di]).map((it) => blockCard(it, days[di], isToday)).join("") || `<div class="card"><p class="muted">Nothing scheduled.</p></div>`}
+    ${itemsOn(days[di]).map((it) => blockCard(it, days[di], isToday)).join("") || `<div class="card blk-card" style="background:${CAL.gap[1]};border-color:${CAL.gap[1]};border-left:8px solid ${CAL.gap[2]};"><div class="blk-top"><span class="muted small">All day</span></div><div class="blk-row"><div class="blk-title">Not scheduled or not covered</div></div></div>`}
+    ${itemsOn(days[di]).length ? "" : `<div class="legend"><span class="cal-key"><i style="background:${CAL.gap[1]};border-color:${CAL.gap[2]}"></i>${CAL.gap[0]}</span></div>`}
     <div class="legend">${[...new Set(itemsOn(days[di]).map((it) => calKind(it, client.id)))].map((k) => `<span class="cal-key"><i style="background:${CAL[k][1]};border-color:${CAL[k][2]}"></i>${CAL[k][0]}</span>`).join("")}</div>
     ${isToday ? `<p class="hint" style="text-align:center">Tap a block to see its steps. The icons turn green when staff mark a step done, and gray when skipped.</p>` : ""}`;
   const soon = upcoming.filter((u) => u.date >= dateKey(new Date())).slice(0, 6);
