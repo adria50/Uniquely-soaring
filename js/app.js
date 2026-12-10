@@ -1155,7 +1155,7 @@ function drawSchedule(client) {
       <div class="week-nav"><button class="day" data-wk="-1" aria-label="Previous week">‹</button><h2>${fmt(days[0])} – ${fmt(days[6])}</h2><button class="day" data-wk="1" aria-label="Next week">›</button></div>
       <div class="days">${planBtns}</div>
       <p class="hint">${schedPlan === "auto" ? (sw ? `Current schedule until ${sw}, then the SDP plan.` : "Current schedule.") : schedPlan === "sdp" ? "Showing the SDP plan for every day." : "Showing the current schedule for every day."}</p>
-      <details class="grid-box" ${gridOpen ? "open" : ""} id="grid-box"><summary><span>📅 Week view</span><span class="muted small">tap to ${gridOpen ? "close" : "open"}</span></summary>${gridOpen ? gridHTML(days, client.id) : ""}</details>
+      <div class="grid-box" id="grid-box"><button type="button" class="grid-toggle" id="grid-toggle" aria-expanded="${gridOpen}"><span>📅 Week view</span><span class="muted small">tap to ${gridOpen ? "close" : "open"}</span></button>${gridOpen ? gridHTML(days, client.id) + `<button type="button" class="btn" id="grid-close" style="margin-top:10px">Close week view</button>` : ""}</div>
     </div>
     <div class="day-head"><div><h2 class="big-day">${DAYS[days[di].getDay()]}</h2><div class="muted">${fmt(days[di])}${isToday ? "" : " · preview, data is taken on the day"}</div></div>${isToday ? `<div class="big-clock" data-usclock>${nowClock()}</div>` : ""}</div>
     <div class="days">${days.map((d, i) => `<button class="day${dateKey(d) === today ? " is-today-btn" : ""}" aria-pressed="${i === di}" data-dpick="${i}">${DAYS[d.getDay()].slice(0, 3)}${dateKey(d) === today ? " •" : ""}</button>`).join("")}</div>
@@ -1170,7 +1170,8 @@ function drawSchedule(client) {
   $("page").querySelectorAll("[data-dpick]").forEach((b) => (b.onclick = () => { schedDay = +b.dataset.dpick; drawSchedule(client); }));
   $("page").querySelectorAll("[data-plan]").forEach((b) => (b.onclick = () => { schedPlan = b.dataset.plan; drawSchedule(client); }));
   wireBlocks(client, () => drawSchedule(client));
-  $("grid-box").ontoggle = (e) => { if (e.target.open !== gridOpen) { gridOpen = e.target.open; drawSchedule(client); } };
+  $("grid-toggle").onclick = () => { gridOpen = !gridOpen; drawSchedule(client); };
+  if ($("grid-close")) $("grid-close").onclick = () => { gridOpen = false; drawSchedule(client); window.scrollTo({ top: 0, behavior: "smooth" }); };
 }
 
 // ---------------- Page 4: Goals & progress ----------------

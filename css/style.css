@@ -154,7 +154,8 @@ textarea { width: 100%; padding: 10px 14px; font: inherit; font-size: .9rem; col
 .week-nav h2 { margin: 0; font-size: 1.1rem; text-align: center; }
 .week-nav .day { min-width: 44px; font-size: 1.2rem; }
 .grid-box { margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fbfaf6; }
-.grid-box summary { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.grid-box summary, .grid-box .grid-toggle { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.grid-box .grid-toggle { width: 100%; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
 .grid-wrap { display: flex; overflow-x: auto; margin-top: 12px; }
 .g-hours { flex: none; width: 30px; }
 .g-col { flex: 1; min-width: 76px; border-left: 1px solid var(--line); }
