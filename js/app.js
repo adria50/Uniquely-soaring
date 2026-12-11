@@ -1970,6 +1970,53 @@ function iepStat(g) {
   for (const k of Object.keys(d).sort()) { const p = iepPct(d[k]); if (p == null) continue; if (p >= iepTarget(g)) hits++; else { miss++; if (miss >= 2) { hits = 0; miss = 0; } } if (hits >= 4) return { hits: 4, star: true }; }
   return { hits, star: false };
 }
+// ---------- Step-by-step (task analysis) goals: each numbered step tracked on its own, school and home kept apart ----------
+// Saved in iepdata/<goal id>__steps as days: { "2026-12-11": { school: ["i","p",""...], home: [...] } }  i = independent (no more than 1 verbal/gestural prompt), p = needed more help
+const RESTROOM_STEPS = ["Gathering restroom belongings", "Entering the restroom", "Managing clothing and pull-up", "Sitting on the toilet for 3 minutes", "Communicating “dry” or “soiled” using his AAC device", "Attempting to wipe himself", "Disposing of a soiled pull-up in the designated receptacle when needed", "Pulling clothing/pull-up back up", "Washing and drying his hands", "Retrieving belongings and returning to the classroom"];
+function taSteps(g) {
+  const parts = String(g.goal || "").split(/\((\d{1,2})\)\s*/);
+  if (parts.length >= 7) { const out = []; for (let i = 1; i < parts.length; i += 2) { let t = (parts[i + 1] || "").split(/\.\s/)[0].replace(/[,;.\s]+$/, "").replace(/,?\s+and$/i, "").replace(/[,;.\s]+$/, "").trim(); if (t) out.push(t.charAt(0).toUpperCase() + t.slice(1)); } if (out.length >= 3) return out; }
+  return /restroom|toilet|bathroom/i.test((g.label || "") + " " + (g.goal || "")) && /step/i.test(g.goal || "") ? RESTROOM_STEPS : null;
+}
+const TA_ID = (g) => g.id + "__steps";
+const TA_PLACES = [["school", "School"], ["home", "Home"]];
+let taPlace = {}, taDay = {};
+function taTarget(g, n) { const c = iepCur(g); const m = String(((c && c.note) || "") + " " + ((c && c.cues) || "")).match(/(\d+)\s*of\s*(\d+)/); if (m) return Math.round(+m[1] * n / +m[2]); return c && c.pct ? Math.round(c.pct * n / 100) : Math.ceil(n * 0.8); }
+const taIndep = (arr) => (arr || []).filter((x) => x === "i").length;
+function taStat(g, place) {
+  const d = iepData[TA_ID(g)] || {}, n = taSteps(g).length, T = taTarget(g, n); let hits = 0, miss = 0;
+  for (const k of Object.keys(d).sort()) { const a = (d[k] || {})[place]; if (!a || !a.some(Boolean)) continue; if (taIndep(a) >= T) hits++; else { miss++; if (miss >= 2) { hits = 0; miss = 0; } } if (hits >= 4) return { hits: 4, star: true }; }
+  return { hits, star: false };
+}
+const goalMet = (g) => (taSteps(g) ? TA_PLACES.every(([p]) => taStat(g, p).star) : iepStat(g).star);
+// last 5 days this step was marked in a place: how many were independent
+function taStepRecent(g, place, i) { const d = iepData[TA_ID(g)] || {}; const marks = Object.keys(d).sort().reverse().map((k) => ((d[k] || {})[place] || [])[i]).filter(Boolean).slice(0, 5); return marks.length ? taIndep(marks) + "/" + marks.length : "–"; }
+function taCardHTML(g, days) {
+  const steps = taSteps(g), n = steps.length, T = taTarget(g, n), c = iepCur(g), d = iepData[TA_ID(g)] || {};
+  const place = taPlace[g.id] || "school";
+  const pdays = place === "home" ? days.concat([5, 6].map((o) => { const x = new Date(days[0]); x.setDate(x.getDate() + o); return x; })) : days;
+  const keys = pdays.map(dateKey); let sel = taDay[g.id]; if (!keys.includes(sel)) sel = keys.includes(todayKey()) ? todayKey() : keys[0];
+  const marks = ((d[sel] || {})[place] || []);
+  const badge = ([p, l]) => { const st = taStat(g, p); return st.star ? `<span class="who staff">★ ${l}: met</span>` : `<span class="who you">${l}: ${st.hits} of 4 days</span>`; };
+  return `<div class="card iep-card">
+    <h2 style="font-size:1.05rem">${esc(g.label)}</h2>
+    <div class="ta-badges">${TA_PLACES.map(badge).join("")}</div>
+    ${c ? `<p class="small muted" style="margin:6px 0 10px"><b>Now:</b> ${T} of ${n} steps on his own by ${esc(niceDate(c.by))}</p>` : ""}
+    <div class="ta-place">${TA_PLACES.map(([p, l]) => `<button type="button" class="bp${place === p ? " on dry" : ""}" data-tap="${esc(g.id)}|${p}">${l}</button>`).join("")}</div>
+    <div class="bath-week${pdays.length === 7 ? " seven" : ""}">${pdays.map((x) => { const k = dateKey(x), a = (d[k] || {})[place], has = a && a.some(Boolean), sc = has ? taIndep(a) : 0;
+      return `<button type="button" class="bath-day${k === sel ? " sel" : ""}${has ? (sc >= T ? " good" : " low") : ""}" data-tad="${esc(g.id)}|${k}"><span>${DAYS[x.getDay()].slice(0, 3)} ${x.getDate()}</span><b>${has ? sc + "/" + n : "–"}</b></button>`; }).join("")}</div>
+    <p class="small" style="margin:0 0 6px"><b>${place === "home" ? "Home" : "School"} · ${esc(niceDate(sel))}</b> · tap each step</p>
+    ${steps.map((t, i) => `<div class="ta-row"><div class="ta-step"><b>${i + 1}.</b> ${esc(t)}<div class="muted small">Last 5: school ${taStepRecent(g, "school", i)} · home ${taStepRecent(g, "home", i)} on his own</div></div>
+      <div class="bath-pick"><button type="button" class="bp dry${marks[i] === "i" ? " on" : ""}" data-tam="${esc(g.id)}|${place}|${sel}|${i}|i">On his own</button><button type="button" class="bp wet${marks[i] === "p" ? " on" : ""}" data-tam="${esc(g.id)}|${place}|${sel}|${i}|p">Prompted</button></div></div>`).join("")}
+    <p class="hint">"On his own" = no more than one verbal or gestural prompt on that step. School and home are tracked separately: a step he's mastered at school still needs to be mastered at home. Tap again to clear.</p>
+    <details ${iepOpenG[g.id] ? "open" : ""} data-iepo="${esc(g.id)}"><summary class="small link">More about this goal</summary>
+      <p class="small">${esc(g.goal || "")}</p>
+      <p class="small"><b>Started at:</b> ${esc(g.baseline || "")}</p>
+      <p class="small"><b>Who works on it:</b> ${esc(g.who || "")}</p>
+      <ul class="tasks">${(g.steps || []).map((x) => `<li><b>${esc(niceDate(x.by))}</b>${x.pct ? " · " + x.pct + "%" : ""}${x.cues ? " · " + esc(x.cues) : ""}${x.note ? " · " + esc(x.note) : ""}</li>`).join("")}</ul>
+    </details>
+  </div>`;
+}
 const niceDate = (k) => { const [y, m, d] = String(k).split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
 // ---------- Bathroom log (EzW): the school's daily sheet ----------
 // Saved in iepdata/_bathroom as days: { "2026-11-19": { checks: ["dry",...6], acc: [{ t: "13:05", type: "BM", by: "R.n." }], note } }
@@ -1987,7 +2034,7 @@ const bathAccs = (b) => { if (!b) return []; const between = (b.acc || []).map((
     .filter((i) => !between.some((a) => a.t && +a.t.split(":")[0] === 9 + i))
     .map((i) => { const t = (b.ctime || [])[i]; return { t: t || String(9 + i).padStart(2, "0") + ":00", hour: t ? "" : BATH_HOURS[i], type: accType((b.ctype || [])[i]) }; }));
   return between.concat(hourly).sort((x, y) => ((x.t || "") < (y.t || "") ? -1 : 1)); };
-const bathGoal = () => ((iepInfo && iepInfo.goals) || []).find((g) => /toilet|bathroom|restroom|potty/i.test((g.label || "") + " " + (g.goal || "") + " " + (g.area || "")));
+const bathGoal = () => ((iepInfo && iepInfo.goals) || []).find((g) => !taSteps(g) && /toilet|bathroom|restroom|potty/i.test((g.label || "") + " " + (g.goal || "") + " " + (g.area || "")));
 function bathCardHTML(days) {
   const all = bathDays();
   const list = Object.keys(all).sort().reverse().flatMap((k) => bathAccs(all[k]).reverse().map((a) => ({ k, ...a })));
@@ -2058,7 +2105,7 @@ function drawIEP(client) {
   const goals = iepInfo.goals || [], team = iepInfo.team || {};
   const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7) + 7 * iepWeek);
   const days = [0, 1, 2, 3, 4].map((o) => { const d = new Date(mon); d.setDate(d.getDate() + o); return d; });
-  const mastered = goals.filter((g) => iepStat(g).star).length;
+  const mastered = goals.filter(goalMet).length;
   const mail = (g) => { const em = (g.roles || []).map((r) => team[r] && team[r].email).filter(Boolean); if (!em.length) return ""; const c = iepCur(g);
     const body = `Hi everyone,\n\nGood news: Ezriel met his checkpoint for ${g.label}${c && c.pct ? " (" + c.pct + "%" + (c.by ? " by " + niceDate(c.by) : "") + ")" : ""}, 4 of 5 days. Thank you for all your work with him!\n`;
     return `mailto:${em.join(",")}?subject=${encodeURIComponent("Ezriel met a goal: " + g.label)}&body=${encodeURIComponent(body)}`; };
@@ -2066,7 +2113,7 @@ function drawIEP(client) {
     <div class="card"><h2>IEP goals <span class="count">${mastered} of ${goals.length} met</span></h2>
       <p class="hint">Type the school's number for each day, like 3/5 or 60. A day counts when it reaches the checkpoint. 4 of 5 days = met ★</p>
       <div class="week-nav"><button class="day" data-iw="-1" aria-label="Previous week">‹</button><h2>Week of ${days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</h2><button class="day" data-iw="1" aria-label="Next week">›</button></div></div>
-    ${goals.map((g) => { const st = iepStat(g), c = iepCur(g), T = iepTarget(g), dd = iepData[g.id] || {};
+    ${goals.map((g) => { if (taSteps(g)) return taCardHTML(g, days); const st = iepStat(g), c = iepCur(g), T = iepTarget(g), dd = iepData[g.id] || {};
       return `<div class="card iep-card">
         <div class="svc-top"><h2 style="font-size:1.05rem">${esc(g.label)}</h2>${st.star ? `<span class="who staff">★ Met</span>` : `<span class="who you">${st.hits} of 4 days</span>`}</div>
         <p class="small" style="margin:0 0 6px">${esc(g.goal)}</p>
@@ -2086,6 +2133,16 @@ function drawIEP(client) {
   $("page").querySelectorAll("[data-bday]").forEach((b) => (b.onclick = () => bathDay(client, b.dataset.bday)));
   if ($("bath-all")) $("bath-all").onclick = () => { bathAll = !bathAll; drawIEP(client); };
   $("page").querySelectorAll("[data-iepo]").forEach((el) => (el.ontoggle = () => (iepOpenG[el.dataset.iepo] = el.open)));
+  $("page").querySelectorAll("[data-tap]").forEach((b) => (b.onclick = () => { const [gid, p] = b.dataset.tap.split("|"); taPlace[gid] = p; drawIEP(client); }));
+  $("page").querySelectorAll("[data-tad]").forEach((b) => (b.onclick = () => { const [gid, k] = b.dataset.tad.split("|"); taDay[gid] = k; drawIEP(client); }));
+  $("page").querySelectorAll("[data-tam]").forEach((b) => (b.onclick = async () => {
+    const [gid, p, k, i, v] = b.dataset.tam.split("|"), g = goals.find((x) => x.id === gid), id = TA_ID(g), n = taSteps(g).length;
+    const all = { ...(iepData[id] || {}) }, day = { ...(all[k] || {}) }, a = (day[p] || []).slice(0, n); while (a.length < n) a.push("");
+    a[+i] = a[+i] === v ? "" : v; day[p] = a; day.by = me.user.email; day.at = Date.now();
+    if (!day.school?.some(Boolean) && !day.home?.some(Boolean)) delete all[k]; else all[k] = day;
+    iepData[id] = all; taDay[gid] = k; drawIEP(client);
+    try { await setDoc(doc(db, "clients", client.id, "iepdata", id), { days: all }); } catch (e) { alert("Didn't save. Check your connection and try again."); }
+  }));
   $("page").querySelectorAll("[data-iepv]").forEach((el) => (el.onchange = async () => {
     const [gid, k] = el.dataset.iepv.split("|"), v = el.value.trim();
     const days2 = { ...(iepData[gid] || {}) }; if (v) days2[k] = v; else delete days2[k];

@@ -458,3 +458,14 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .sb-form select { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
 .sb-result { margin-top: 14px; }
 .sb-result:not(.notice) { background: #eef8f1; border: 1px solid #cfe9d8; border-radius: 12px; padding: 14px; }
+
+/* Step-by-step IEP goals */
+.ta-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.ta-badges .who { max-width: none; }
+.ta-place { display: flex; gap: 6px; margin-bottom: 10px; }
+.ta-place .bp { flex: 1; }
+.bath-week.seven { grid-template-columns: repeat(7, 1fr); }
+.bath-day.sel { outline: 3px solid var(--ink); outline-offset: -1px; }
+.ta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ta-step { flex: 1; min-width: 0; font-size: .9rem; }
+@media (max-width: 520px) { .ta-row { flex-direction: column; align-items: stretch; } .ta-row .bath-pick { justify-content: flex-end; } }
