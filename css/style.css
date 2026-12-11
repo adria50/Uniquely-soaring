@@ -471,5 +471,5 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .ta-cell { min-height: 38px; padding: 0; border-radius: 8px; border: 2px solid var(--line); background: var(--card); font-weight: 700; color: var(--ink); }
 .ta-cell small { color: var(--line); font-weight: 600; font-size: .7rem; }
 .ta-cell.i { background: #2e7d3e; border-color: #2e7d3e; color: #fff; }
-.ta-cell.p { background: #d08a1e; border-color: #d08a1e; color: #fff; }
+.ta-cell.p { background: #b4372f; border-color: #b4372f; color: #fff; font-size: 1.2rem; }
 .ta-cell.off { border: 0; background: none; }

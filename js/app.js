@@ -1971,7 +1971,7 @@ function iepStat(g) {
   return { hits, star: false };
 }
 // ---------- Step-by-step (task analysis) goals: each numbered step tracked on its own, school and home kept apart ----------
-// Saved in iepdata/<goal id>__steps as days: { "2026-12-11": { school: ["i","p",""...], home: [...] } }  i = independent (no more than 1 verbal/gestural prompt), p = needed more help
+// Saved in iepdata/<goal id>__steps as days: { "2026-12-11": { school: ["i","p",""...], home: [...] } }  i = met, p = not met (entered by the supervisor from staff data)
 const RESTROOM_STEPS = ["Gathering restroom belongings", "Entering the restroom", "Managing clothing and pull-up", "Sitting on the toilet for 3 minutes", "Communicating “dry” or “soiled” using his AAC device", "Attempting to wipe himself", "Disposing of a soiled pull-up in the designated receptacle when needed", "Pulling clothing/pull-up back up", "Washing and drying his hands", "Retrieving belongings and returning to the classroom"];
 function taSteps(g) {
   const parts = String(g.goal || "").split(/\((\d{1,2})\)\s*/);
@@ -1996,14 +1996,14 @@ function taCardHTML(g, days) {
   const badge = ([p, l]) => { const st = taStat(g, p); return st.star ? `<span class="who staff">★ ${l}: met</span>` : `<span class="who you">${l}: ${st.hits} of 4 days</span>`; };
   const total = (p, j) => { const a = (d[keys[j]] || {})[p]; if (!a || !a.some(Boolean)) return `<span class="ta-tot"></span>`; const sc = taIndep(a); return `<span class="ta-tot ${sc >= T ? "ok" : "low"}">${sc}/${n}</span>`; };
   const cell = (p, i, j) => { if (p === "school" && !isSchool(j)) return `<span class="ta-cell off"></span>`; const v = ((d[keys[j]] || {})[p] || [])[i] || "";
-    return `<button type="button" class="ta-cell${v ? " " + v : ""}" data-tac="${esc(g.id)}|${p}|${keys[j]}|${i}" aria-label="${p} ${letters[j]}">${v === "i" ? "✓" : v === "p" ? "P" : `<small>${letters[j]}</small>`}</button>`; };
+    return `<button type="button" class="ta-cell${v ? " " + v : ""}" data-tac="${esc(g.id)}|${p}|${keys[j]}|${i}" aria-label="${p} ${letters[j]}">${v === "i" ? "✓" : v === "p" ? "–" : `<small>${letters[j]}</small>`}</button>`; };
   return `<div class="card iep-card">
     <h2 style="font-size:1.05rem">${esc(g.label)}</h2>
     <div class="ta-badges">${TA_PLACES.map(badge).join("")}</div>
-    ${c ? `<p class="small muted" style="margin:6px 0 10px"><b>Now:</b> ${T} of ${n} steps on his own by ${esc(niceDate(c.by))}</p>` : ""}
+    ${c ? `<p class="small muted" style="margin:6px 0 10px"><b>Now:</b> ${T} of ${n} steps met by ${esc(niceDate(c.by))}</p>` : ""}
     <div class="ta-grid ta-head"><span></span>${week.map((x) => `<span>${letters[keys.indexOf(dateKey(x))]}<br>${x.getDate()}</span>`).join("")}</div>
     ${TA_PLACES.map(([p, l]) => `<div class="ta-grid"><b class="ta-lbl">${l}</b>${week.map((x, j) => (p === "school" && !isSchool(j) ? `<span class="ta-tot"></span>` : total(p, j))).join("")}</div>`).join("")}
-    <p class="hint" style="margin:4px 0 8px">Steps done on his own that day. Tap a box below: once = ✓ on his own (no more than one verbal or gestural prompt), twice = P needed more prompting, three times = clear.</p>
+    <p class="hint" style="margin:4px 0 8px">Steps met that day. Tap a box below: once = ✓ met, twice = – not met, three times = clear.</p>
     ${steps.map((t, i) => `<div class="ta-step"><div class="small"><b>${i + 1}.</b> ${esc(t)}</div>
       ${TA_PLACES.map(([p, l]) => `<div class="ta-grid"><span class="ta-lbl">${l}</span>${week.map((x, j) => cell(p, i, j)).join("")}</div>`).join("")}</div>`).join("")}
     <p class="hint">School and home are tracked separately: a step he's mastered at school still needs to be mastered at home.</p>
