@@ -996,7 +996,7 @@ function drawStaffing(client) {
   // Tap a name in the Staff list to open that person in Staff week
   $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => {
     const p = board && boardPeople(board).find((x) => x.recs.some((r) => r.id === b.dataset.sopen));
-    if (!p) return; boardOpen = p.key; drawStaffing(client);
+    if (!p) return; boardClosed.delete(p.key); drawStaffing(client);
     const el = $("page").querySelector(`[data-bopen="${CSS.escape(p.key)}"]`); if (el) el.scrollIntoView({ behavior: "smooth" });
   }));
   $("page").querySelectorAll("[data-swk]").forEach((b) => (b.onclick = () => { staffWk += +b.dataset.swk; drawStaffing(client); $("staff-week").scrollIntoView(); }));
@@ -2144,7 +2144,7 @@ const kidTag = (k) => `<span class="kid-tag" style="background:${KID_COLORS[k][0
 const hrs = (m) => Math.round(m / 6) / 10;
 const NOT_PEOPLE = /school|program|staff$|ethos|internship|no one/i;
 const canEditKid = (kid) => me.admin || (!!supFor(kid) && me.supTab === supFor(kid).id);
-let board = null, boardWk = 0, boardOpen = null, boardTry = null;
+let board = null, boardWk = 0, boardOpen = null, boardTry = null, boardClosed = new Set();
 
 async function loadKid(id) {
   const [cur, sdp, top, staff] = await Promise.all([
@@ -2271,7 +2271,7 @@ function boardCards(ppl, title) {
   // Each person gets a big section: every day of the week with the hours and which client they're with.
   // Tap the name to also see open times and contact.
   const personHTML = ({ p, w }) => {
-    const open = boardOpen === p.key;
+    const open = !boardClosed.has(p.key); // each person's section opens and closes like a drop-down
     const days = w.week.map((x) => {
       const on = x.sh;
       return `<div class="sb-day${x.m > 480 ? " over" : ""}">
@@ -2285,16 +2285,16 @@ function boardCards(ppl, title) {
     return `<div class="sb-person${w.warn.length ? " warn" : ""}">
       <button class="sb-head" type="button" data-bopen="${esc(p.key)}" aria-expanded="${open}">
         <span class="sb-name"><b>${esc(p.name)}</b>${p.agencies.size ? `<span class="muted small"><br>through ${esc([...p.agencies].join(", "))}</span>` : ""}</span>
-        <span class="sb-total">${hrs(w.total)} hrs this week<span class="chev">${open ? "⌃" : "›"}</span></span></button>
+        <span class="sb-total">${hrs(w.total)} hrs this week<span class="chev">${open ? "▾" : "▸"}</span></span></button>
       ${w.warn.length ? `<div class="sb-warn">${esc(w.warn.join(" · "))}</div>` : ""}
       ${open ? `${p.contact ? `<div class="small"><a href="mailto:${esc(p.contact)}">${esc(p.contact)}</a></div>` : ""}${p.noRec ? `<p class="small muted">On a schedule, but not on a staff list yet.</p>` : ""}` : ""}
-      <div class="sb-days">${days}</div></div>`;
+      ${open ? `<div class="sb-days">${days}</div>` : ""}</div>`;
   };
   const t = boardTry || {};
   return `
     <div class="card" id="sb-week">
       <div class="week-nav"><button class="day" data-bwk="-1" aria-label="Previous week">‹</button><h2>${esc(title)} · ${fmt(ws)} – ${fmt(we)}</h2><button class="day" data-bwk="1" aria-label="Next week">›</button></div>
-      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Each person's hours across ${KID_IDS.map(kidTag).join("")}. Tap a name to see their open times too. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
+      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Each person's hours across ${KID_IDS.map(kidTag).join("")}. Tap a name to open or close their week. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
       ${b.missing.length ? `<div class="notice small">You can't see ${esc(b.missing.join(" and "))} here yet. Adria is opening that up.</div>` : ""}
       ${rows.map(personHTML).join("") || `<p class="muted">No staff yet.</p>`}
     </div>
@@ -2318,7 +2318,7 @@ function wireBoard(redraw, editBack) {
     redraw(); $("sb-check").scrollIntoView();
   };
   $("page").querySelectorAll("[data-bwk]").forEach((x) => (x.onclick = () => { boardWk += +x.dataset.bwk; redraw(); $("sb-week").scrollIntoView(); }));
-  $("page").querySelectorAll("[data-bopen]").forEach((x) => (x.onclick = () => { const k = x.dataset.bopen; boardOpen = boardOpen === k ? null : k; redraw(); const el = $("page").querySelector(`[data-bopen="${CSS.escape(k)}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }));
+  $("page").querySelectorAll("[data-bopen]").forEach((x) => (x.onclick = () => { const k = x.dataset.bopen; if (boardClosed.has(k)) boardClosed.delete(k); else boardClosed.add(k); redraw(); const el = $("page").querySelector(`[data-bopen="${CSS.escape(k)}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }));
   $("page").querySelectorAll("[data-bedit]").forEach((x) => (x.onclick = async () => {
     const [kid, pl, i] = x.dataset.bedit.split("|");
     const client = me.clients.find((c) => c.id === kid) || { id: kid, label: "Client: " + kid };
