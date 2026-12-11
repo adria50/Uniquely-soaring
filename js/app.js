@@ -162,7 +162,6 @@ function route() {
   if (me.staffName && !me.admin) return renderStaffHome();
   if (location.hash === "#/mine") return renderStaffHome();
   if (location.hash === "#/review" && me.admin) return renderReview();
-  if (location.hash === "#/staff" && (me.admin || me.supTab)) return renderStaffBoard();
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
@@ -175,7 +174,7 @@ function renderHome() {
   if (me.clients.length === 1 && !me.admin) { location.hash = "#/c/" + me.clients[0].id + "/todo"; return; }
   $("who").textContent = me.user.displayName || me.user.email;
   $("who-email").textContent = me.user.email;
-  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a><a class="client-card mine-card" href="#/staff"><span>👥 Staff · all kids</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
+  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
     ? me.clients.map((c) => `<a class="client-card" href="#/c/${esc(c.id)}/todo"><span>${esc(c.label)}</span><span aria-hidden="true">›</span></a>`).join("")
     : `<p class="muted">${me.admin ? "No clients yet. Tap Import to add one." : "Your access is being set up. Once it's ready, you'll see your client here."}</p>`);
   $("admin-tools").hidden = !me.admin;
@@ -964,18 +963,7 @@ function drawStaffing(client) {
       <p class="hint">${DAYS[day.getDay()]}, ${day.toLocaleDateString(undefined, { month: "long", day: "numeric" })} · ${plan === "sdp" ? "SDP plan" : "Current schedule"}${sw ? (plan === "sdp" ? ` (since ${swNice})` : ` (SDP plan starts ${swNice})`) : ""}</p>
       ${whoList(blocks, client.id, day)}
     </div>
-    <div id="staff-week-all"></div>
-    <div class="card">
-      <h2>Staff</h2>
-      <p class="hint">Tap a name to see their whole week above.</p>
-      ${sched.staff.map((s) => `<div class="staff-row">
-        <div><button class="link staff-open${staffHi === s.id ? " hi" : ""}" type="button" data-sopen="${esc(s.id)}"><b>${esc(s.name)}</b></button>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
-        ${s.contact ? `<div class="small"><a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></div>` : ""}</div>
-        <div class="staff-hours">${(shiftsOf(s, planFor(day)).map((it) => `<div class="small">${esc(shiftText(it))}</div>`).join("")) || `<div class="small muted">No shifts yet.</div>`}
-        ${s.target ? `<div class="small"><span class="muted">Goal:</span> ${esc(s.target)}</div>` : ""}
-        ${s.offTime ? `<div class="small"><span class="muted">Off:</span> ${esc(s.offTime)}</div>` : ""}</div></div>`).join("") || `<p class="muted">No staff added yet.</p>`}
-      <p class="hint" style="margin-top:12px">Rules: no one works more than 8 hours a day, 40 hours a week, or 7 days in a row.</p>
-    </div>`;
+    <div id="staff-week-all"></div>`;
   const canDecide = me.admin || (supFor(client.id) && me.supTab === supFor(client.id).id);
   const tl = (sched.timeoff || []).filter((r) => r.status === "pending" || (r.to || r.from) >= todayKey()).sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1) || (a.from < b.from ? -1 : 1));
   $("page").insertAdjacentHTML("beforeend", `<div class="card"><h2>Time off</h2>${tl.map((r) => toRow(r, canDecide)).join("") || `<p class="muted small">No requests.</p>`}</div>`);
@@ -993,12 +981,6 @@ function drawStaffing(client) {
   $("ed-staff").onclick = () => { edStaff = null; staffEditor(client); };
   $("page").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { staffDay = +b.dataset.day; drawStaffing(client); }));
   wireBlocks(client, () => drawStaffing(client));
-  // Tap a name in the Staff list to open that person in Staff week
-  $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => {
-    const p = board && boardPeople(board).find((x) => x.recs.some((r) => r.id === b.dataset.sopen));
-    if (!p) return; boardClosed.delete(p.key); drawStaffing(client);
-    const el = $("page").querySelector(`[data-bopen="${CSS.escape(p.key)}"]`); if (el) el.scrollIntoView({ behavior: "smooth" });
-  }));
   $("page").querySelectorAll("[data-swk]").forEach((b) => (b.onclick = () => { staffWk += +b.dataset.swk; drawStaffing(client); $("staff-week").scrollIntoView(); }));
   $("page").querySelectorAll("[data-shift]").forEach((b) => (b.onclick = () => { const [pl, i] = b.dataset.shift.split("|"); edPlan = pl; edItem = +i; edReturn = () => drawStaffing(client); scheduleEditor(client); window.scrollTo({ top: 0 }); }));
 }
@@ -2240,11 +2222,6 @@ function openText(sh) {
   return txt.length ? "Open " + txt.join(", ") : "No open time";
 }
 
-function renderStaffBoard() {
-  show("client"); $("client-title").textContent = "Staff · all kids"; $("back-home").hidden = false; $("page-tabs").innerHTML = "";
-  $("page").innerHTML = `<p class="muted">Loading…</p>`;
-  loadBoard().then(drawStaffBoard).catch(() => { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load staff. Check your connection.</p></div>`; });
-}
 // The all-kids week + "Check a shift first", for a list of people. Used on the Staffing tab and the Staff page.
 function boardCards(ppl, title) {
   const b = board, ws = weekStart(boardWk);
@@ -2326,11 +2303,6 @@ function wireBoard(redraw, editBack) {
     edPlan = pl; edItem = +i; edReturn = editBack; scheduleEditor(client); window.scrollTo({ top: 0 });
   }));
 }
-function drawStaffBoard() {
-  $("page").innerHTML = boardCards(boardPeople(board), "Everyone");
-  wireBoard(drawStaffBoard, () => renderStaffBoard());
-}
-// Used when saving a block in the schedule editor: what new problems would this cause, across all three kids?
 async function crossKidWarnings(clientId, plan, nextItems, item) {
   const c = coverOf(item); if (c.kind !== "staff" || !c.who || NOT_PEOPLE.test(c.who)) return [];
   const b = await loadBoard();
