@@ -429,8 +429,8 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 
 /* Staff · all kids */
 .kid-tag { display: inline-block; font-size: .75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin: 2px 4px 0 0; }
-.sb-person { border-top: 1px solid var(--line); padding: 12px 0; }
-.sb-person.warn { background: #fdf3f1; margin: 0 -12px; padding: 12px; border-radius: 10px; }
+.sb-person { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 14px; background: #fbfaf6; }
+.sb-person.warn { background: #fdf3f1; border-color: #f1c7c0; }
 .sb-head { display: flex; width: 100%; gap: 10px; align-items: flex-start; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .sb-name { flex: 1; min-width: 0; }
 .sb-total { flex: none; font-weight: 700; white-space: nowrap; }
@@ -445,7 +445,14 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .sb-dots i { width: 6px; height: 6px; border-radius: 50%; }
 .sb-warn { color: var(--error); font-size: .88rem; font-weight: 600; margin: 6px 0 0; }
 .sb-detail { margin-top: 10px; }
-.sb-day { padding: 8px 0; border-top: 1px dashed var(--line); font-size: .92rem; }
+.sb-days { margin-top: 10px; }
+.sb-day { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px dashed var(--line); font-size: .92rem; }
+.sb-day.over .sb-dhrs { color: var(--error); }
+.sb-dname { flex: none; width: 3.2em; line-height: 1.2; }
+.sb-dname span { display: block; font-size: .78rem; color: var(--muted); }
+.sb-dshifts { flex: 1; min-width: 0; }
+.sb-dshifts .sb-shift { padding: 6px 10px; border-radius: 8px; margin: 0 0 4px; }
+.sb-dhrs { flex: none; font-weight: 700; font-size: .85rem; min-width: 3.5em; text-align: right; }
 .sb-shift { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .sb-shift .link { margin-left: auto; }
 .sb-form select { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }

@@ -2268,28 +2268,33 @@ function boardCards(ppl, title) {
       ${after.warn.length ? `<p class="sb-warn">${esc(after.warn.join(" · "))}</p>${fresh.length ? "" : `<p class="small muted" style="margin:4px 0 0">These were already there before this shift.</p>`}` : `<p class="small ok" style="margin:6px 0 0"><b>Looks fine ✓</b> Under 8 hrs that day, under 40 that week, and a day off in the last 7.</p>`}
     </div>`;
   }
+  // Each person gets a big section: every day of the week with the hours and which client they're with.
+  // Tap the name to also see open times and contact.
   const personHTML = ({ p, w }) => {
     const open = boardOpen === p.key;
-    const strip = w.week.map((x) => `<div class="sb-cell ${x.m > 480 ? "over" : x.m ? "busy" : ""}">${DAYS[x.d.getDay()].slice(0, 2)}<b>${x.m ? hrs(x.m) : "–"}</b><span class="sb-dots">${[...new Set(x.sh.filter((s) => !s.off).map((s) => s.kid))].map((k) => `<i style="background:${KID_COLORS[k][1]}"></i>`).join("")}</span></div>`).join("");
-    const detail = open ? `<div class="sb-detail">
-      ${p.contact ? `<div class="small"><a href="mailto:${esc(p.contact)}">${esc(p.contact)}</a></div>` : ""}
-      ${p.noRec ? `<p class="small muted">On a schedule, but not on a staff list yet.</p>` : ""}
-      ${w.week.map((x) => `<div class="sb-day"><b>${DAYS[x.d.getDay()].slice(0, 3)} ${x.d.getMonth() + 1}/${x.d.getDate()}</b>${x.m ? ` <span class="muted small">· ${hrs(x.m)} hrs</span>` : ""}
-        ${x.sh.map((s) => `<div class="sb-shift">${kidTag(s.kid)} <span>${fmtHM(s.it.s)}–${fmtHM(s.it.e)}</span> <span class="muted small">${esc(s.svc)}${s.off ? " · time off" : ""}</span>${canEditKid(s.kid) ? `<button class="link" type="button" data-bedit="${s.kid}|${s.it._plan}|${s.it._i}">Change</button>` : ""}</div>`).join("")}
-        <div class="small muted">${esc(openText(x.sh))}</div></div>`).join("")}
-    </div>` : "";
+    const days = w.week.map((x) => {
+      const on = x.sh;
+      return `<div class="sb-day${x.m > 480 ? " over" : ""}">
+        <div class="sb-dname"><b>${DAYS[x.d.getDay()].slice(0, 3)}</b><span>${x.d.getMonth() + 1}/${x.d.getDate()}</span></div>
+        <div class="sb-dshifts">${on.length ? on.map((s) => `<div class="sb-shift" style="background:${KID_COLORS[s.kid][0]};color:${KID_COLORS[s.kid][1]}">
+            <b>${fmtHM(s.it.s)}–${fmtHM(s.it.e)}</b> <span>with ${s.kid} · ${esc(s.svc)}${s.off ? " · time off" : ""}</span>${canEditKid(s.kid) ? `<button class="link" type="button" data-bedit="${s.kid}|${s.it._plan}|${s.it._i}">Change</button>` : ""}</div>`).join("")
+          : `<div class="muted small">Off</div>`}
+          ${open && on.length ? `<div class="small muted">${esc(openText(on))}</div>` : ""}</div>
+        <div class="sb-dhrs">${x.m ? hrs(x.m) + " hrs" : ""}</div></div>`;
+    }).join("");
     return `<div class="sb-person${w.warn.length ? " warn" : ""}">
       <button class="sb-head" type="button" data-bopen="${esc(p.key)}" aria-expanded="${open}">
-        <span class="sb-name"><b>${esc(p.name)}</b><span class="muted small"> ${p.agencies.size ? "· " + esc([...p.agencies].join(", ")) : ""}</span><br>${[...p.kids].sort().map(kidTag).join("")}</span>
-        <span class="sb-total">${hrs(w.total)} hrs<span class="chev">${open ? "⌃" : "›"}</span></span></button>
+        <span class="sb-name"><b>${esc(p.name)}</b>${p.agencies.size ? `<span class="muted small"><br>through ${esc([...p.agencies].join(", "))}</span>` : ""}</span>
+        <span class="sb-total">${hrs(w.total)} hrs this week<span class="chev">${open ? "⌃" : "›"}</span></span></button>
       ${w.warn.length ? `<div class="sb-warn">${esc(w.warn.join(" · "))}</div>` : ""}
-      <div class="sb-strip">${strip}</div>${detail}</div>`;
+      ${open ? `${p.contact ? `<div class="small"><a href="mailto:${esc(p.contact)}">${esc(p.contact)}</a></div>` : ""}${p.noRec ? `<p class="small muted">On a schedule, but not on a staff list yet.</p>` : ""}` : ""}
+      <div class="sb-days">${days}</div></div>`;
   };
   const t = boardTry || {};
   return `
     <div class="card" id="sb-week">
       <div class="week-nav"><button class="day" data-bwk="-1" aria-label="Previous week">‹</button><h2>${esc(title)} · ${fmt(ws)} – ${fmt(we)}</h2><button class="day" data-bwk="1" aria-label="Next week">›</button></div>
-      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Each person's hours across ${KID_IDS.map(kidTag).join("")}. Tap a name for their shifts and open times. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
+      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Each person's hours across ${KID_IDS.map(kidTag).join("")}. Tap a name to see their open times too. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
       ${b.missing.length ? `<div class="notice small">You can't see ${esc(b.missing.join(" and "))} here yet. Adria is opening that up.</div>` : ""}
       ${rows.map(personHTML).join("") || `<p class="muted">No staff yet.</p>`}
     </div>
