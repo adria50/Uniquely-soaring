@@ -459,13 +459,17 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .sb-result { margin-top: 14px; }
 .sb-result:not(.notice) { background: #eef8f1; border: 1px solid #cfe9d8; border-radius: 12px; padding: 14px; }
 
-/* Step-by-step IEP goals */
+/* Step-by-step IEP goals: a School row and a Home row per step */
 .ta-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .ta-badges .who { max-width: none; }
-.ta-place { display: flex; gap: 6px; margin-bottom: 10px; }
-.ta-place .bp { flex: 1; }
-.bath-week.seven { grid-template-columns: repeat(7, 1fr); }
-.bath-day.sel { outline: 3px solid var(--ink); outline-offset: -1px; }
-.ta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.ta-step { flex: 1; min-width: 0; font-size: .9rem; }
-@media (max-width: 520px) { .ta-row { flex-direction: column; align-items: stretch; } .ta-row .bath-pick { justify-content: flex-end; } }
+.ta-grid { display: grid; grid-template-columns: 4.2em repeat(7, 1fr); gap: 4px; align-items: center; margin-top: 4px; }
+.ta-head span { text-align: center; font-size: .72rem; font-weight: 600; color: var(--muted); line-height: 1.15; }
+.ta-lbl { font-size: .8rem; font-weight: 700; }
+.ta-tot { text-align: center; font-size: .8rem; font-weight: 700; min-height: 1.2em; }
+.ta-tot.ok { color: var(--ok); } .ta-tot.low { color: #a0570c; }
+.ta-step { padding: 10px 0; border-top: 1px solid var(--line); }
+.ta-cell { min-height: 38px; padding: 0; border-radius: 8px; border: 2px solid var(--line); background: var(--card); font-weight: 700; color: var(--ink); }
+.ta-cell small { color: var(--line); font-weight: 600; font-size: .7rem; }
+.ta-cell.i { background: #2e7d3e; border-color: #2e7d3e; color: #fff; }
+.ta-cell.p { background: #d08a1e; border-color: #d08a1e; color: #fff; }
+.ta-cell.off { border: 0; background: none; }

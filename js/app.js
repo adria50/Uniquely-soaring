@@ -1980,7 +1980,6 @@ function taSteps(g) {
 }
 const TA_ID = (g) => g.id + "__steps";
 const TA_PLACES = [["school", "School"], ["home", "Home"]];
-let taPlace = {}, taDay = {};
 function taTarget(g, n) { const c = iepCur(g); const m = String(((c && c.note) || "") + " " + ((c && c.cues) || "")).match(/(\d+)\s*of\s*(\d+)/); if (m) return Math.round(+m[1] * n / +m[2]); return c && c.pct ? Math.round(c.pct * n / 100) : Math.ceil(n * 0.8); }
 const taIndep = (arr) => (arr || []).filter((x) => x === "i").length;
 function taStat(g, place) {
@@ -1989,26 +1988,25 @@ function taStat(g, place) {
   return { hits, star: false };
 }
 const goalMet = (g) => (taSteps(g) ? TA_PLACES.every(([p]) => taStat(g, p).star) : iepStat(g).star);
-// last 5 days this step was marked in a place: how many were independent
-function taStepRecent(g, place, i) { const d = iepData[TA_ID(g)] || {}; const marks = Object.keys(d).sort().reverse().map((k) => ((d[k] || {})[place] || [])[i]).filter(Boolean).slice(0, 5); return marks.length ? taIndep(marks) + "/" + marks.length : "–"; }
 function taCardHTML(g, days) {
   const steps = taSteps(g), n = steps.length, T = taTarget(g, n), c = iepCur(g), d = iepData[TA_ID(g)] || {};
-  const place = taPlace[g.id] || "school";
-  const pdays = place === "home" ? days.concat([5, 6].map((o) => { const x = new Date(days[0]); x.setDate(x.getDate() + o); return x; })) : days;
-  const keys = pdays.map(dateKey); let sel = taDay[g.id]; if (!keys.includes(sel)) sel = keys.includes(todayKey()) ? todayKey() : keys[0];
-  const marks = ((d[sel] || {})[place] || []);
+  const week = days.concat([5, 6].map((o) => { const x = new Date(days[0]); x.setDate(x.getDate() + o); return x; }));
+  const keys = week.map(dateKey), letters = week.map((x) => DAYS[x.getDay()].slice(0, 2));
+  const isSchool = (j) => j < 5;
   const badge = ([p, l]) => { const st = taStat(g, p); return st.star ? `<span class="who staff">★ ${l}: met</span>` : `<span class="who you">${l}: ${st.hits} of 4 days</span>`; };
+  const total = (p, j) => { const a = (d[keys[j]] || {})[p]; if (!a || !a.some(Boolean)) return `<span class="ta-tot"></span>`; const sc = taIndep(a); return `<span class="ta-tot ${sc >= T ? "ok" : "low"}">${sc}/${n}</span>`; };
+  const cell = (p, i, j) => { if (p === "school" && !isSchool(j)) return `<span class="ta-cell off"></span>`; const v = ((d[keys[j]] || {})[p] || [])[i] || "";
+    return `<button type="button" class="ta-cell${v ? " " + v : ""}" data-tac="${esc(g.id)}|${p}|${keys[j]}|${i}" aria-label="${p} ${letters[j]}">${v === "i" ? "✓" : v === "p" ? "P" : `<small>${letters[j]}</small>`}</button>`; };
   return `<div class="card iep-card">
     <h2 style="font-size:1.05rem">${esc(g.label)}</h2>
     <div class="ta-badges">${TA_PLACES.map(badge).join("")}</div>
     ${c ? `<p class="small muted" style="margin:6px 0 10px"><b>Now:</b> ${T} of ${n} steps on his own by ${esc(niceDate(c.by))}</p>` : ""}
-    <div class="ta-place">${TA_PLACES.map(([p, l]) => `<button type="button" class="bp${place === p ? " on dry" : ""}" data-tap="${esc(g.id)}|${p}">${l}</button>`).join("")}</div>
-    <div class="bath-week${pdays.length === 7 ? " seven" : ""}">${pdays.map((x) => { const k = dateKey(x), a = (d[k] || {})[place], has = a && a.some(Boolean), sc = has ? taIndep(a) : 0;
-      return `<button type="button" class="bath-day${k === sel ? " sel" : ""}${has ? (sc >= T ? " good" : " low") : ""}" data-tad="${esc(g.id)}|${k}"><span>${DAYS[x.getDay()].slice(0, 3)} ${x.getDate()}</span><b>${has ? sc + "/" + n : "–"}</b></button>`; }).join("")}</div>
-    <p class="small" style="margin:0 0 6px"><b>${place === "home" ? "Home" : "School"} · ${esc(niceDate(sel))}</b> · tap each step</p>
-    ${steps.map((t, i) => `<div class="ta-row"><div class="ta-step"><b>${i + 1}.</b> ${esc(t)}<div class="muted small">Last 5: school ${taStepRecent(g, "school", i)} · home ${taStepRecent(g, "home", i)} on his own</div></div>
-      <div class="bath-pick"><button type="button" class="bp dry${marks[i] === "i" ? " on" : ""}" data-tam="${esc(g.id)}|${place}|${sel}|${i}|i">On his own</button><button type="button" class="bp wet${marks[i] === "p" ? " on" : ""}" data-tam="${esc(g.id)}|${place}|${sel}|${i}|p">Prompted</button></div></div>`).join("")}
-    <p class="hint">"On his own" = no more than one verbal or gestural prompt on that step. School and home are tracked separately: a step he's mastered at school still needs to be mastered at home. Tap again to clear.</p>
+    <div class="ta-grid ta-head"><span></span>${week.map((x) => `<span>${letters[keys.indexOf(dateKey(x))]}<br>${x.getDate()}</span>`).join("")}</div>
+    ${TA_PLACES.map(([p, l]) => `<div class="ta-grid"><b class="ta-lbl">${l}</b>${week.map((x, j) => (p === "school" && !isSchool(j) ? `<span class="ta-tot"></span>` : total(p, j))).join("")}</div>`).join("")}
+    <p class="hint" style="margin:4px 0 8px">Steps done on his own that day. Tap a box below: once = ✓ on his own (no more than one verbal or gestural prompt), twice = P needed more prompting, three times = clear.</p>
+    ${steps.map((t, i) => `<div class="ta-step"><div class="small"><b>${i + 1}.</b> ${esc(t)}</div>
+      ${TA_PLACES.map(([p, l]) => `<div class="ta-grid"><span class="ta-lbl">${l}</span>${week.map((x, j) => cell(p, i, j)).join("")}</div>`).join("")}</div>`).join("")}
+    <p class="hint">School and home are tracked separately: a step he's mastered at school still needs to be mastered at home.</p>
     <details ${iepOpenG[g.id] ? "open" : ""} data-iepo="${esc(g.id)}"><summary class="small link">More about this goal</summary>
       <p class="small">${esc(g.goal || "")}</p>
       <p class="small"><b>Started at:</b> ${esc(g.baseline || "")}</p>
@@ -2133,14 +2131,12 @@ function drawIEP(client) {
   $("page").querySelectorAll("[data-bday]").forEach((b) => (b.onclick = () => bathDay(client, b.dataset.bday)));
   if ($("bath-all")) $("bath-all").onclick = () => { bathAll = !bathAll; drawIEP(client); };
   $("page").querySelectorAll("[data-iepo]").forEach((el) => (el.ontoggle = () => (iepOpenG[el.dataset.iepo] = el.open)));
-  $("page").querySelectorAll("[data-tap]").forEach((b) => (b.onclick = () => { const [gid, p] = b.dataset.tap.split("|"); taPlace[gid] = p; drawIEP(client); }));
-  $("page").querySelectorAll("[data-tad]").forEach((b) => (b.onclick = () => { const [gid, k] = b.dataset.tad.split("|"); taDay[gid] = k; drawIEP(client); }));
-  $("page").querySelectorAll("[data-tam]").forEach((b) => (b.onclick = async () => {
-    const [gid, p, k, i, v] = b.dataset.tam.split("|"), g = goals.find((x) => x.id === gid), id = TA_ID(g), n = taSteps(g).length;
+  $("page").querySelectorAll("[data-tac]").forEach((b) => (b.onclick = async () => {
+    const [gid, p, k, i] = b.dataset.tac.split("|"), g = goals.find((x) => x.id === gid), id = TA_ID(g), n = taSteps(g).length;
     const all = { ...(iepData[id] || {}) }, day = { ...(all[k] || {}) }, a = (day[p] || []).slice(0, n); while (a.length < n) a.push("");
-    a[+i] = a[+i] === v ? "" : v; day[p] = a; day.by = me.user.email; day.at = Date.now();
-    if (!day.school?.some(Boolean) && !day.home?.some(Boolean)) delete all[k]; else all[k] = day;
-    iepData[id] = all; taDay[gid] = k; drawIEP(client);
+    a[+i] = { "": "i", i: "p", p: "" }[a[+i] || ""]; day[p] = a; day.by = me.user.email; day.at = Date.now();
+    if (!(day.school || []).some(Boolean) && !(day.home || []).some(Boolean)) delete all[k]; else all[k] = day;
+    iepData[id] = all; drawIEP(client);
     try { await setDoc(doc(db, "clients", client.id, "iepdata", id), { days: all }); } catch (e) { alert("Didn't save. Check your connection and try again."); }
   }));
   $("page").querySelectorAll("[data-iepv]").forEach((el) => (el.onchange = async () => {
