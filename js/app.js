@@ -1053,9 +1053,14 @@ function whoList(blocks, clientId, day = new Date()) {
   const hm = (m) => fmtHM(String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"));
   const used = new Set();
   const paint = (k) => { used.add(k); return `style="background:${CAL[k][1]};border-left:5px solid ${CAL[k][2]}"`; };
-  const rows = pieces.filter(([, , it, carry]) => !carry && calKind(it, clientId) !== "free").map(([s, e, it]) => {
+  const rows = pieces.filter(([, , it, carry]) => !carry).map(([s, e, it]) => {
     const k = calKind(it, clientId), cv = coverOf(it), c = it.cover || "";
+    // Free time: yellow, no staff needed
+    if (k === "free") return [s, `<div class="who-row" ${paint("free")}><div class="block-time">${timeRange(it) || "Any time"}</div>
+      <div class="who-svc">No staff needed</div><div class="who-name"><span class="muted">${esc(it.t)}</span></div></div>`];
     let svc = cv.svc || "", who = cv.who;
+    // Not covered yet: still say which service it is (like P.A.), in red
+    if (cv.kind === "gap" && c) svc = c.includes("·") ? c.split("·")[0].trim() : c;
     if (/^IHSS/i.test(c)) { svc = "IHSS"; who = cv.kind === "you" ? "Adria" : (c.split("·")[1] || "").trim() || who; }
     else if (cv.kind === "program") { svc = it.t; who = ""; }
     else if (!svc) { if (/respite/i.test(c)) { svc = "Respite"; who = cv.kind === "gap" ? cv.who : (it.who || ""); } else svc = cv.kind === "you" ? "No service yet" : it.t; }
