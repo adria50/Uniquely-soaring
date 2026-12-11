@@ -1041,25 +1041,38 @@ function calKind(it, clientId) {
   if (/personal assistance|\bPA\b/i.test(both)) return "pa";
   return c ? "pa" : "prog";
 }
-// Who's working: for each time, the service, the person and who they work through. No colors, no activities.
+// Who's working: for each time, the service, the person and who they work through.
+// Each row uses the same family colors as the Schedule, and any time nothing covers shows red.
 function whoList(blocks, clientId, day = new Date()) {
-  const rows = blocks.filter((it) => calKind(it, clientId) !== "free").map((it) => {
-    const cv = coverOf(it), c = it.cover || "";
+  const pieces = blocks.filter((it) => it.s).map((it) => { const s = mins(it.s), e = it.e === "24:00" ? 1440 : mins(it.e); return [s, e > s ? e : 1440, it]; });
+  const prev = new Date(day); prev.setDate(prev.getDate() - 1);
+  blocksFor(prev).forEach((it) => { if (it.s && it.e !== "24:00" && mins(it.e) <= mins(it.s) && mins(it.e) > 0) pieces.push([0, mins(it.e), it, true]); });
+  const gaps = []; let at = 0;
+  pieces.slice().sort((a, b) => a[0] - b[0]).forEach(([s, e]) => { if (s > at) gaps.push([at, s]); at = Math.max(at, e); });
+  if (at < 1440) gaps.push([at, 1440]);
+  const hm = (m) => fmtHM(String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"));
+  const used = new Set();
+  const paint = (k) => { used.add(k); return `style="background:${CAL[k][1]};border-left:5px solid ${CAL[k][2]}"`; };
+  const rows = pieces.filter(([, , it, carry]) => !carry && calKind(it, clientId) !== "free").map(([s, e, it]) => {
+    const k = calKind(it, clientId), cv = coverOf(it), c = it.cover || "";
     let svc = cv.svc || "", who = cv.who;
     if (/^IHSS/i.test(c)) { svc = "IHSS"; who = cv.kind === "you" ? "Adria" : (c.split("·")[1] || "").trim() || who; }
     else if (cv.kind === "program") { svc = it.t; who = ""; }
     else if (!svc) { if (/respite/i.test(c)) { svc = "Respite"; who = cv.kind === "gap" ? cv.who : (it.who || ""); } else svc = cv.kind === "you" ? "No service yet" : it.t; }
     if (cv.kind === "gap") who = cv.who === "No one yet" ? "Not covered" : cv.who + " covers";
     const off = cv.kind === "staff" && offFor(sched.timeoff, cv.who, day, it);
-    if (off) return `<div class="who-row is-gap"><div class="block-time">${timeRange(it) || "Any time"}</div><div class="who-svc">${esc(SVC_SHORT(svc))}</div>
-      <div class="who-name"><b>${esc(who)} is off</b><div class="small error">Needs someone to cover</div></div></div>`;
+    if (off) return [s, `<div class="who-row is-gap" ${paint("gap")}><div class="block-time">${timeRange(it) || "Any time"}</div><div class="who-svc">${esc(SVC_SHORT(svc))}</div>
+      <div class="who-name"><b>${esc(who)} is off</b><div class="small error">Needs someone to cover</div></div></div>`];
     const st = sched.staff.find((x) => who && (x.name === who || x.name.split(" ")[0] === who.split(" ")[0] || (x.name.match(/\((\w+)\)/) || [])[1] === who));
     const through = st && st.agencies && st.agencies.length ? st.agencies.join(", ") : "";
-    return `<div class="who-row${cv.kind === "gap" ? " is-gap" : ""}"><div class="block-time">${timeRange(it) || "Any time"}</div>
+    return [s, `<div class="who-row" ${paint(k)}><div class="block-time">${timeRange(it) || "Any time"}</div>
       <div class="who-svc">${esc(SVC_SHORT(svc))}</div>
-      <div class="who-name">${who ? `<b>${esc(who)}</b>` : `<span class="muted">—</span>`}${through ? `<div class="muted small">through ${esc(through)}</div>` : ""}</div></div>`;
+      <div class="who-name">${who ? `<b>${esc(who)}</b>` : `<span class="muted">—</span>`}${through ? `<div class="muted small">through ${esc(through)}</div>` : ""}</div></div>`];
   });
-  return rows.join("") || `<p class="muted">No one scheduled.</p>`;
+  gaps.filter(([s, e]) => e - s >= 15).forEach(([s, e]) => rows.push([s, `<div class="who-row" ${paint("gap")}><div class="block-time">${hm(s)}–${hm(e)}</div>
+    <div class="who-svc">Not scheduled</div><div class="who-name"><b>Not covered</b><div class="small error">Needs someone</div></div></div>`]));
+  const legend = Object.keys(CAL).filter((k) => used.has(k)).map((k) => `<span class="cal-key"><i style="background:${CAL[k][1]};border-color:${CAL[k][2]}"></i>${CAL[k][0]}</span>`).join("");
+  return rows.length ? rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]).join("") + `<div class="legend">${legend}</div>` : `<p class="muted">No one scheduled.</p>`;
 }
 // One day, like the week view: each block says the service and who's working
 const SVC_SHORT = (svc) => /personal assistance|^PA$/i.test(svc) ? "P.A." : /^ILS$/i.test(svc) ? "ILS" : svc;
