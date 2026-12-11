@@ -1995,7 +1995,7 @@ function taCardHTML(g, days) {
   const week = days.concat([5, 6].map((o) => { const x = new Date(days[0]); x.setDate(x.getDate() + o); return x; }));
   const keys = week.map(dateKey), letters = week.map((x) => DAYS[x.getDay()].slice(0, 2));
   const isSchool = (j) => j < 5;
-  const badge = ([p, l]) => { const st = taStat(g, p); return st.star ? `<span class="who staff">★ ${l}: met</span>` : `<span class="who you">${l}: ${st.hits} of 5 days</span>`; };
+  const badge = ([p, l]) => { const st = taStat(g, p); return `<span class="who ${st.hits >= 4 ? "prog" : "you"}">${l}: ${st.hits} of 5 days${st.hits >= 4 ? " · reduce prompting" : ""}</span>`; };
   const total = (p, j) => { const a = (d[keys[j]] || {})[p]; if (!a || !a.some(Boolean)) return `<span class="ta-tot"></span>`; const sc = taIndep(a); return `<span class="ta-tot ${sc >= T ? "ok" : "low"}">${sc}/${n}</span>`; };
   const cell = (p, i, j) => { if (p === "school" && !isSchool(j)) return `<span class="ta-cell off"></span>`; const v = ((d[keys[j]] || {})[p] || [])[i] || "";
     return `<button type="button" class="ta-cell${v ? " " + v : ""}" data-tac="${esc(g.id)}|${p}|${keys[j]}|${i}" aria-label="${p} ${letters[j]}">${v === "i" ? "✓" : v === "p" ? "–" : `<small>${letters[j]}</small>`}</button>`; };
@@ -2110,12 +2110,12 @@ function drawIEP(client) {
     const body = `Hi everyone,\n\nGood news: Ezriel met his checkpoint for ${g.label}${c && c.pct ? " (" + c.pct + "%" + (c.by ? " by " + niceDate(c.by) : "") + ")" : ""}, 4 of 5 days. Thank you for all your work with him!\n`;
     return `mailto:${em.join(",")}?subject=${encodeURIComponent("Ezriel met a goal: " + g.label)}&body=${encodeURIComponent(body)}`; };
   $("page").innerHTML = bathCardHTML(days) + `
-    <div class="card"><h2>IEP goals <span class="count">${mastered} of ${goals.length} met</span></h2>
-      <p class="hint">Type the school's number for each day, like 3/5 or 60. A day counts when it reaches the checkpoint. Met ★ = 4 of 5 days in a row</p>
+    <div class="card"><h2>IEP goals</h2>
+      <p class="hint">Type the school's number for each day, like 3/5 or 60. A day counts when it reaches the checkpoint. At 4 of 5 days, reduce prompting and keep going.</p>
       <div class="week-nav"><button class="day" data-iw="-1" aria-label="Previous week">‹</button><h2>Week of ${days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</h2><button class="day" data-iw="1" aria-label="Next week">›</button></div></div>
     ${goals.map((g) => { if (taSteps(g)) return taCardHTML(g, days); const st = iepStat(g), c = iepCur(g), T = iepTarget(g), dd = iepData[g.id] || {};
       return `<div class="card iep-card">
-        <div class="svc-top"><h2 style="font-size:1.05rem">${esc(g.label)}</h2>${st.star ? `<span class="who staff">★ Met</span>` : `<span class="who you">${st.hits} of 5 days</span>`}</div>
+        <div class="svc-top"><h2 style="font-size:1.05rem">${esc(g.label)}</h2><span class="who ${st.hits >= 4 ? "prog" : "you"}">${st.hits} of 5 days${st.hits >= 4 ? " · reduce prompting" : ""}</span></div>
         <p class="small" style="margin:0 0 6px">${esc(g.goal)}</p>
         ${c ? `<p class="small muted" style="margin:0 0 10px"><b>Now:</b> ${c.pct ? c.pct + "%" : ""} by ${esc(niceDate(c.by))}${c.cues ? " · " + esc(c.cues) : ""}${c.note ? " · " + esc(c.note) : ""}</p>` : ""}
         <div class="iep-days">${days.map((d) => { const k = dateKey(d), v = dd[k] || "", p = iepPct(v);
