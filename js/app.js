@@ -1958,17 +1958,19 @@ async function servicesEditor(client) {
 
 // =====================================================================
 // IEP tracker (EzW): school data entered by the supervisor
-// 4 of 5 days at the checkpoint target = mastered. One miss keeps the count; a second miss starts over.
+// 4 of 5 days at the checkpoint target = mastered.
 // =====================================================================
 const IEP_ROLES = { teacher: "Teacher", at: "Assistive technology", slpa: "Speech (SLPA)", slp: "Speech-language pathologist (SLP)", ot: "Occupational therapist (OT)", cota: "COTA", pt: "Physical therapist (PT)", ape: "Adaptive PE", bcba: "BCBA", bid: "Behavior (BID)" };
 let iepInfo = null, iepData = {}, iepWeek = 0, iepOpenG = {};
 const iepPct = (v) => { const s = String(v || "").trim(); let m = s.match(/^(\d+)\s*\/\s*(\d+)$/); if (m && +m[2]) return Math.round(+m[1] / +m[2] * 100); m = s.match(/^(\d+(?:\.\d+)?)\s*%?$/); return m ? Math.round(+m[1]) : null; };
 function iepCur(g) { const st = (g.steps || []).slice().sort((a, b) => (a.by < b.by ? -1 : 1)); if (!st.length) return null; const t = todayKey(); return st.find((x) => x.by >= t) || st[st.length - 1]; }
 const iepTarget = (g) => { const c = iepCur(g); return (c && c.pct) || 80; };
+// 4 of 5 rule: "x of 5" = days that reached the checkpoint among the last 5 days with data; met once any 5 such days in a row have 4+
+function fourOfFive(results) { let star = false; for (let i = 4; i < results.length; i++) if (results.slice(i - 4, i + 1).filter(Boolean).length >= 4) star = true; if (results.length >= 4 && results.length < 5 && results.filter(Boolean).length >= 4) star = true; return { hits: results.slice(-5).filter(Boolean).length, star }; }
 function iepStat(g) {
-  const d = iepData[g.id] || {}; let hits = 0, miss = 0;
-  for (const k of Object.keys(d).sort()) { const p = iepPct(d[k]); if (p == null) continue; if (p >= iepTarget(g)) hits++; else { miss++; if (miss >= 2) { hits = 0; miss = 0; } } if (hits >= 4) return { hits: 4, star: true }; }
-  return { hits, star: false };
+  const d = iepData[g.id] || {}, T = iepTarget(g), res = [];
+  for (const k of Object.keys(d).sort()) { const p = iepPct(d[k]); if (p != null) res.push(p >= T); }
+  return fourOfFive(res);
 }
 // ---------- Step-by-step (task analysis) goals: each numbered step tracked on its own, school and home kept apart ----------
 // Saved in iepdata/<goal id>__steps as days: { "2026-12-11": { school: ["i","p",""...], home: [...] } }  i = met, p = not met (entered by the supervisor from staff data)
@@ -1983,9 +1985,9 @@ const TA_PLACES = [["school", "School"], ["home", "Home"]];
 function taTarget(g, n) { const c = iepCur(g); const m = String(((c && c.note) || "") + " " + ((c && c.cues) || "")).match(/(\d+)\s*of\s*(\d+)/); if (m) return Math.round(+m[1] * n / +m[2]); return c && c.pct ? Math.round(c.pct * n / 100) : Math.ceil(n * 0.8); }
 const taIndep = (arr) => (arr || []).filter((x) => x === "i").length;
 function taStat(g, place) {
-  const d = iepData[TA_ID(g)] || {}, n = taSteps(g).length, T = taTarget(g, n); let hits = 0, miss = 0;
-  for (const k of Object.keys(d).sort()) { const a = (d[k] || {})[place]; if (!a || !a.some(Boolean)) continue; if (taIndep(a) >= T) hits++; else { miss++; if (miss >= 2) { hits = 0; miss = 0; } } if (hits >= 4) return { hits: 4, star: true }; }
-  return { hits, star: false };
+  const d = iepData[TA_ID(g)] || {}, T = taTarget(g, taSteps(g).length), res = [];
+  for (const k of Object.keys(d).sort()) { const a = (d[k] || {})[place]; if (a && a.some(Boolean)) res.push(taIndep(a) >= T); }
+  return fourOfFive(res);
 }
 const goalMet = (g) => (taSteps(g) ? TA_PLACES.every(([p]) => taStat(g, p).star) : iepStat(g).star);
 function taCardHTML(g, days) {
@@ -1993,7 +1995,7 @@ function taCardHTML(g, days) {
   const week = days.concat([5, 6].map((o) => { const x = new Date(days[0]); x.setDate(x.getDate() + o); return x; }));
   const keys = week.map(dateKey), letters = week.map((x) => DAYS[x.getDay()].slice(0, 2));
   const isSchool = (j) => j < 5;
-  const badge = ([p, l]) => { const st = taStat(g, p); return st.star ? `<span class="who staff">★ ${l}: met</span>` : `<span class="who you">${l}: ${st.hits} of 4 days</span>`; };
+  const badge = ([p, l]) => { const st = taStat(g, p); return st.star ? `<span class="who staff">★ ${l}: met</span>` : `<span class="who you">${l}: ${st.hits} of 5 days</span>`; };
   const total = (p, j) => { const a = (d[keys[j]] || {})[p]; if (!a || !a.some(Boolean)) return `<span class="ta-tot"></span>`; const sc = taIndep(a); return `<span class="ta-tot ${sc >= T ? "ok" : "low"}">${sc}/${n}</span>`; };
   const cell = (p, i, j) => { if (p === "school" && !isSchool(j)) return `<span class="ta-cell off"></span>`; const v = ((d[keys[j]] || {})[p] || [])[i] || "";
     return `<button type="button" class="ta-cell${v ? " " + v : ""}" data-tac="${esc(g.id)}|${p}|${keys[j]}|${i}" aria-label="${p} ${letters[j]}">${v === "i" ? "✓" : v === "p" ? "–" : `<small>${letters[j]}</small>`}</button>`; };
@@ -2109,11 +2111,11 @@ function drawIEP(client) {
     return `mailto:${em.join(",")}?subject=${encodeURIComponent("Ezriel met a goal: " + g.label)}&body=${encodeURIComponent(body)}`; };
   $("page").innerHTML = bathCardHTML(days) + `
     <div class="card"><h2>IEP goals <span class="count">${mastered} of ${goals.length} met</span></h2>
-      <p class="hint">Type the school's number for each day, like 3/5 or 60. A day counts when it reaches the checkpoint. 4 of 5 days = met ★</p>
+      <p class="hint">Type the school's number for each day, like 3/5 or 60. A day counts when it reaches the checkpoint. Met ★ = 4 of 5 days in a row</p>
       <div class="week-nav"><button class="day" data-iw="-1" aria-label="Previous week">‹</button><h2>Week of ${days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</h2><button class="day" data-iw="1" aria-label="Next week">›</button></div></div>
     ${goals.map((g) => { if (taSteps(g)) return taCardHTML(g, days); const st = iepStat(g), c = iepCur(g), T = iepTarget(g), dd = iepData[g.id] || {};
       return `<div class="card iep-card">
-        <div class="svc-top"><h2 style="font-size:1.05rem">${esc(g.label)}</h2>${st.star ? `<span class="who staff">★ Met</span>` : `<span class="who you">${st.hits} of 4 days</span>`}</div>
+        <div class="svc-top"><h2 style="font-size:1.05rem">${esc(g.label)}</h2>${st.star ? `<span class="who staff">★ Met</span>` : `<span class="who you">${st.hits} of 5 days</span>`}</div>
         <p class="small" style="margin:0 0 6px">${esc(g.goal)}</p>
         ${c ? `<p class="small muted" style="margin:0 0 10px"><b>Now:</b> ${c.pct ? c.pct + "%" : ""} by ${esc(niceDate(c.by))}${c.cues ? " · " + esc(c.cues) : ""}${c.note ? " · " + esc(c.note) : ""}</p>` : ""}
         <div class="iep-days">${days.map((d) => { const k = dateKey(d), v = dd[k] || "", p = iepPct(v);
