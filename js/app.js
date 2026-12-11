@@ -1069,10 +1069,12 @@ function whoList(blocks, clientId, day = new Date()) {
     if (off) return [s, `<div class="who-row is-gap" ${paint("gap")}><div class="block-time">${timeRange(it) || "Any time"}</div><div class="who-svc">${esc(SVC_SHORT(svc))}</div>
       <div class="who-name"><b>${esc(who)} is off</b><div class="small error">Needs someone to cover</div></div></div>`];
     const st = sched.staff.find((x) => who && (x.name === who || x.name.split(" ")[0] === who.split(" ")[0] || (x.name.match(/\((\w+)\)/) || [])[1] === who));
-    const through = st && st.agencies && st.agencies.length ? st.agencies.join(", ") : "";
+    let through = st && st.agencies && st.agencies.length ? "through " + st.agencies.join(", ") : "";
+    // Not covered: show what the block is (like the pottery class) under "Not covered"
+    if (cv.kind === "gap" && it.t && it.t.toLowerCase() !== String(svc).toLowerCase()) through = it.t;
     return [s, `<div class="who-row" ${paint(k)}><div class="block-time">${timeRange(it) || "Any time"}</div>
       <div class="who-svc">${esc(SVC_SHORT(svc))}</div>
-      <div class="who-name">${who ? `<b>${esc(who)}</b>` : `<span class="muted">—</span>`}${through ? `<div class="muted small">through ${esc(through)}</div>` : ""}</div></div>`];
+      <div class="who-name">${who ? `<b>${esc(who)}</b>` : `<span class="muted">—</span>`}${through ? `<div class="muted small">${esc(through)}</div>` : ""}</div></div>`];
   });
   gaps.filter(([s, e]) => e - s >= 15).forEach(([s, e]) => rows.push([s, `<div class="who-row" ${paint("gap")}><div class="block-time">${hm(s)}–${hm(e)}</div>
     <div class="who-svc">Not scheduled</div><div class="who-name"><b>Not covered</b><div class="small error">Needs someone</div></div></div>`]));
