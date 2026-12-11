@@ -931,6 +931,7 @@ let staffDay = 0; // days from today
 async function renderStaffing(client) {
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
   try { await loadSchedule(client); } catch (e) { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load staffing. Check your connection.</p></div>`; return; }
+  await loadBoard().catch(() => null);
   drawStaffing(client);
 }
 function whoChip(it) {
@@ -963,10 +964,10 @@ function drawStaffing(client) {
       <p class="hint">${DAYS[day.getDay()]}, ${day.toLocaleDateString(undefined, { month: "long", day: "numeric" })} · ${plan === "sdp" ? "SDP plan" : "Current schedule"}${sw ? (plan === "sdp" ? ` (since ${swNice})` : ` (SDP plan starts ${swNice})`) : ""}</p>
       ${whoList(blocks, client.id, day)}
     </div>
-    <div class="card" id="staff-week">${staffWeekHTML(client.id)}</div>
+    <div id="staff-week-all"></div>
     <div class="card">
       <h2>Staff</h2>
-      <p class="hint">Tap a name to see their shifts in the week above.</p>
+      <p class="hint">Tap a name to see their whole week above.</p>
       ${sched.staff.map((s) => `<div class="staff-row">
         <div><button class="link staff-open${staffHi === s.id ? " hi" : ""}" type="button" data-sopen="${esc(s.id)}"><b>${esc(s.name)}</b></button>${s.agencies && s.agencies.length ? `<div class="muted small">Through ${esc(s.agencies.join(", "))}</div>` : ""}
         ${s.contact ? `<div class="small"><a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></div>` : ""}</div>
@@ -982,11 +983,22 @@ function drawStaffing(client) {
     b.disabled = true; const id = b.dataset.toyes || b.dataset.tono;
     try { await updateDoc(doc(db, "clients", client.id, "timeoff", id), { status: b.dataset.toyes ? "approved" : "denied", decidedBy: me.user.email, decidedAt: Date.now() }); await loadSchedule(client); drawStaffing(client); } catch (e) { b.disabled = false; }
   }));
-  $("page").insertAdjacentHTML("beforeend", hoursCheck() + editBtn("ed-staff", "Edit staff"));
+  $("page").insertAdjacentHTML("beforeend", editBtn("ed-staff", "Edit staff"));
+  // Staff week: this client's staff, with their whole week across all three kids
+  if (board) {
+    const mine = boardPeople(board).filter((p) => p.kids.has(client.id));
+    $("staff-week-all").outerHTML = boardCards(mine, "Staff week");
+    wireBoard(() => drawStaffing(client), () => renderStaffing(client));
+  } else $("staff-week-all").outerHTML = `<div class="card"><p class="muted">Couldn't load the staff week.</p></div>`;
   $("ed-staff").onclick = () => { edStaff = null; staffEditor(client); };
   $("page").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { staffDay = +b.dataset.day; drawStaffing(client); }));
   wireBlocks(client, () => drawStaffing(client));
-  $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { staffHi = staffHi === b.dataset.sopen ? null : b.dataset.sopen; drawStaffing(client); if (staffHi) $("staff-week").scrollIntoView({ behavior: "smooth" }); }));
+  // Tap a name in the Staff list to open that person in Staff week
+  $("page").querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => {
+    const p = board && boardPeople(board).find((x) => x.recs.some((r) => r.id === b.dataset.sopen));
+    if (!p) return; boardOpen = p.key; drawStaffing(client);
+    const el = $("page").querySelector(`[data-bopen="${CSS.escape(p.key)}"]`); if (el) el.scrollIntoView({ behavior: "smooth" });
+  }));
   $("page").querySelectorAll("[data-swk]").forEach((b) => (b.onclick = () => { staffWk += +b.dataset.swk; drawStaffing(client); $("staff-week").scrollIntoView(); }));
   $("page").querySelectorAll("[data-shift]").forEach((b) => (b.onclick = () => { const [pl, i] = b.dataset.shift.split("|"); edPlan = pl; edItem = +i; edReturn = () => drawStaffing(client); scheduleEditor(client); window.scrollTo({ top: 0 }); }));
 }
@@ -2233,8 +2245,9 @@ function renderStaffBoard() {
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
   loadBoard().then(drawStaffBoard).catch(() => { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load staff. Check your connection.</p></div>`; });
 }
-function drawStaffBoard() {
-  const b = board, ppl = boardPeople(b), ws = weekStart(boardWk);
+// The all-kids week + "Check a shift first", for a list of people. Used on the Staffing tab and the Staff page.
+function boardCards(ppl, title) {
+  const b = board, ws = weekStart(boardWk);
   const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const we = new Date(ws); we.setDate(we.getDate() + 6);
   const rows = ppl.map((p) => ({ p, w: personWeek(b, p, ws) }));
@@ -2273,14 +2286,16 @@ function drawStaffBoard() {
       <div class="sb-strip">${strip}</div>${detail}</div>`;
   };
   const t = boardTry || {};
-  $("page").innerHTML = `
-    <div class="card">
-      <p class="hint" style="margin:0">Everyone who works with ${KID_IDS.map(kidTag).join("")}. You can see everyone. You can change only your own client's shifts.</p>
+  return `
+    <div class="card" id="sb-week">
+      <div class="week-nav"><button class="day" data-bwk="-1" aria-label="Previous week">‹</button><h2>${esc(title)} · ${fmt(ws)} – ${fmt(we)}</h2><button class="day" data-bwk="1" aria-label="Next week">›</button></div>
+      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Each person's hours across ${KID_IDS.map(kidTag).join("")}. Tap a name for their shifts and open times. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
       ${b.missing.length ? `<div class="notice small">You can't see ${esc(b.missing.join(" and "))} here yet. Adria is opening that up.</div>` : ""}
+      ${rows.map(personHTML).join("") || `<p class="muted">No staff yet.</p>`}
     </div>
-    <div class="card">
+    <div class="card" id="sb-check">
       <h2>Check a shift first</h2>
-      <p class="hint">Before you book someone, see if it would put them over.</p>
+      <p class="hint">Before you book someone, see if it would put them over, counting all the kids.</p>
       <form id="sb-form" class="edit-form sb-form">
         <label for="sb-p">Who</label><select id="sb-p">${ppl.map((p) => `<option value="${esc(p.key)}" ${t.key === p.key ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
         <label for="sb-d">Day</label><input id="sb-d" type="date" required value="${esc(t.date || todayKey())}">
@@ -2288,26 +2303,27 @@ function drawStaffBoard() {
         <button class="btn primary" type="submit">Check</button>
       </form>
       ${tryHTML}
-    </div>
-    <div class="card" id="sb-week">
-      <div class="week-nav"><button class="day" data-bwk="-1" aria-label="Previous week">‹</button><h2>${fmt(ws)} – ${fmt(we)}</h2><button class="day" data-bwk="1" aria-label="Next week">›</button></div>
-      <p class="hint">${flagged ? `<b class="error">${flagged} ${flagged > 1 ? "people need" : "person needs"} a look.</b> ` : ""}Hours booked each day. Tap a name for their shifts and open times. Limits: 8 hrs a day, 40 a week, not 7 days in a row.</p>
-      ${rows.map(personHTML).join("") || `<p class="muted">No staff yet.</p>`}
     </div>`;
+}
+function wireBoard(redraw, editBack) {
   $("sb-form").onsubmit = (e) => {
     e.preventDefault();
     boardTry = { key: $("sb-p").value, date: $("sb-d").value, s: $("sb-s").value, e: $("sb-e").value };
     if (!boardTry.date || !boardTry.s || !boardTry.e) return;
-    drawStaffBoard();
+    redraw(); $("sb-check").scrollIntoView();
   };
-  $("page").querySelectorAll("[data-bwk]").forEach((x) => (x.onclick = () => { boardWk += +x.dataset.bwk; drawStaffBoard(); $("sb-week").scrollIntoView(); }));
-  $("page").querySelectorAll("[data-bopen]").forEach((x) => (x.onclick = () => { boardOpen = boardOpen === x.dataset.bopen ? null : x.dataset.bopen; drawStaffBoard(); }));
+  $("page").querySelectorAll("[data-bwk]").forEach((x) => (x.onclick = () => { boardWk += +x.dataset.bwk; redraw(); $("sb-week").scrollIntoView(); }));
+  $("page").querySelectorAll("[data-bopen]").forEach((x) => (x.onclick = () => { const k = x.dataset.bopen; boardOpen = boardOpen === k ? null : k; redraw(); const el = $("page").querySelector(`[data-bopen="${CSS.escape(k)}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }));
   $("page").querySelectorAll("[data-bedit]").forEach((x) => (x.onclick = async () => {
     const [kid, pl, i] = x.dataset.bedit.split("|");
     const client = me.clients.find((c) => c.id === kid) || { id: kid, label: "Client: " + kid };
     await loadSchedule(client);
-    edPlan = pl; edItem = +i; edReturn = () => renderStaffBoard(); scheduleEditor(client); window.scrollTo({ top: 0 });
+    edPlan = pl; edItem = +i; edReturn = editBack; scheduleEditor(client); window.scrollTo({ top: 0 });
   }));
+}
+function drawStaffBoard() {
+  $("page").innerHTML = boardCards(boardPeople(board), "Everyone");
+  wireBoard(drawStaffBoard, () => renderStaffBoard());
 }
 // Used when saving a block in the schedule editor: what new problems would this cause, across all three kids?
 async function crossKidWarnings(clientId, plan, nextItems, item) {
