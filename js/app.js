@@ -424,7 +424,16 @@ function canSend(cid) {
 }
 function emailBits(t, cid) {
   const e = t.email; if (!e) return "";
-  const link = me.admin && e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">Open email</a>` : "";
+  // Adria: opens the forwarded copy in her Gmail. Supervisors: searches their own Soaring Gmail for the same email.
+  const myEmail = String((me.user && me.user.email) || "").toLowerCase();
+  let href = "";
+  if (me.admin && e.link) href = e.link;
+  else if (myEmail && (e.subject || t.text)) {
+    const subj = String(e.subject || t.text).replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, "").replace(/"/g, "").trim();
+    href = "https://mail.google.com/mail/?authuser=" + encodeURIComponent(myEmail) +
+      "#search/" + encodeURIComponent('subject:"' + subj + '"');
+  }
+  const link = href ? ` · <a href="${esc(href)}" target="_blank" rel="noopener">Open email</a>` : "";
   const sent = t.sentAt ? `<p class="email-sent">✓ Reply sent ${esc(new Date(t.sentAt).toLocaleDateString([], { month: "short", day: "numeric" }))}${t.sentBy ? " by " + esc(t.sentBy.split("@")[0]) : ""}</p>` : "";
   const sendBox = t.reply && !t.sentAt && t.status !== "done" && canSend(cid)
     ? `<textarea class="email-reply-edit" id="rep-${esc(cid)}-${esc(t.id)}" rows="6" aria-label="Reply">${esc(t.reply)}</textarea>
