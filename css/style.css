@@ -528,7 +528,8 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .k-cwd { font-size: .8rem; font-weight: 700; color: var(--muted, #777); padding: 4px 0; }
 .k-cday { position: relative; background: none; border: 0; border-radius: 999px; font: inherit; font-weight: 600; color: var(--ink); padding: 10px 0; cursor: pointer; }
 .k-cday.is-today { background: var(--sky); color: #fff; }
-.k-dot { position: absolute; left: 50%; bottom: 3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--sky); }
+.k-dots { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; justify-content: center; gap: 2px; }
+.k-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--sky); }
 .k-cday.is-today .k-dot { background: #fff; }
 .k-mnav .day { border: 0; min-width: 44px; font-size: 1.2rem; cursor: pointer; }
 #k-today { cursor: pointer; padding: 10px 18px; }
@@ -564,5 +565,32 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .k-pop button[disabled] { opacity: .45; cursor: default; }
 .k-soon { font-size: .75rem; font-weight: 600; }
 .k-meal.k-note, .k-meal.k-ingrow { width: 100%; padding: 0; padding-right: 10px; font: inherit; text-align: left; cursor: pointer; }
-.k-meal.k-note { background: #fbf6e6; }
+.k-meal.k-note { background: #eceef1; border-color: #d3d7dd; }
+.k-meal.k-note .k-noimg { background: #d3d7dd; }
 .k-meal.k-note .k-mtitle { white-space: normal; font-style: italic; }
+
+/* Meal colors (match Plan to Eat): Breakfast orange, Lunch yellow, Dinner green, Snack teal, Notes grey */
+.k-meal.m-breakfast { background: #fde2c4; border-color: #f5bf86; } .k-meal.m-breakfast .k-noimg { background: #f5bf86; } .m-breakfast .k-mlabel { color: #a14f00; }
+.k-meal.m-lunch { background: #fbf0bf; border-color: #ecd679; } .k-meal.m-lunch .k-noimg { background: #ecd679; } .m-lunch .k-mlabel { color: #7d6000; }
+.k-meal.m-dinner { background: #d6eabb; border-color: #b3d48a; } .k-meal.m-dinner .k-noimg { background: #b3d48a; } .m-dinner .k-mlabel { color: #46701a; }
+.k-meal.m-snack { background: #c9ece7; border-color: #8fd3c9; } .k-meal.m-snack .k-noimg { background: #8fd3c9; } .m-snack .k-mlabel { color: #1d6b62; }
+.k-dot.m-breakfast { background: #f08a1c; } .k-dot.m-lunch { background: #e3c021; } .k-dot.m-dinner { background: #6fae2e; } .k-dot.m-snack { background: #1fb3a1; } .k-dot.m-note { background: #98a1ad; }
+.k-cday.is-today .k-dot { box-shadow: 0 0 0 1px #fff; }
+
+/* Kitchen · Plan: Meal Planner | Menus switch, menu list and menu editor */
+.k-pview { margin: 0 0 10px; }
+.k-pview .day { cursor: pointer; }
+.k-menus { padding: 0; overflow: hidden; }
+.k-mrow { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: 0; border-top: 1px solid var(--line); font: inherit; color: var(--ink); text-align: left; padding: 14px 16px; cursor: pointer; }
+.k-mrow:first-child { border-top: 0; }
+.k-mrow b { display: block; font-size: 1.02rem; margin-bottom: 2px; }
+.k-badge { display: inline-block; min-width: 22px; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; text-align: center; margin-left: 4px; background: #d6eabb; color: #46701a; }
+.k-badge.m-breakfast { background: #fde2c4; color: #a14f00; } .k-badge.m-lunch { background: #fbf0bf; color: #7d6000; } .k-badge.m-snack { background: #c9ece7; color: #1d6b62; }
+.k-wide { display: block; width: 100%; margin: 12px 0 0; }
+.k-mhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.k-mname-in { flex: 1 1 200px; font-size: 1.3rem; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 8px; margin: 0; }
+.k-mname-in:focus { border-color: var(--line); background: var(--card); }
+.k-step { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card); }
+.k-step .day { border: 0; min-width: 40px; cursor: pointer; font-size: 1.1rem; }
+.k-step span { font-weight: 700; min-width: 64px; text-align: center; }
+#k-mdays { margin-top: 10px; }
