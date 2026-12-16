@@ -2583,27 +2583,74 @@ let kPlan = {};         // days of the month being shown
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const monthKey = (d) => ymd(d).slice(0, 7);
 
-async function kitchenPlan(jumpToday) {
+async function kitchenPlan(jumpToday, jumpDay) {
   const now = new Date();
   if (!kMonth || jumpToday) kMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   try { await loadRecipes(); } catch (e) {}
   const key = monthKey(kMonth);
   const page = $("page");
+  const sameYear = kMonth.getFullYear() === now.getFullYear();
   page.innerHTML = `<div class="k-month">
       <div class="k-mnav"><button class="day" type="button" data-km="-1" aria-label="Previous month">‹</button>
-        <h2>${kMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2>
+        <button class="k-mname" type="button" id="k-mname" aria-expanded="false">${kMonth.toLocaleDateString(undefined, sameYear ? { month: "long" } : { month: "long", year: "numeric" })} <span class="k-caret" aria-hidden="true">⌄</span></button>
         <button class="day" type="button" data-km="1" aria-label="Next month">›</button></div>
-      <button class="day" type="button" id="k-today">Today</button>
-    </div><div id="k-days"><p class="muted">Loading…</p></div>`;
+      <button class="day" type="button" id="k-today">Today 📅</button>
+    </div><div id="k-cal" hidden></div><div id="k-days"><p class="muted">Loading…</p></div>`;
   page.querySelectorAll("[data-km]").forEach((b) => (b.onclick = () => { kMonth = new Date(kMonth.getFullYear(), kMonth.getMonth() + Number(b.dataset.km), 1); kitchenPlan(); }));
   $("k-today").onclick = () => kitchenPlan(true);
+  $("k-mname").onclick = () => toggleCal();
   stopLive();
   let first = true;
   unsub = onSnapshot(doc(db, "clients", KIT, "plan", key), (snap) => {
     kPlan = (snap.exists() && snap.data().days) || {};
     drawDays();
-    if (first) { first = false; const t = $("k-d-" + ymd(now)); if (t) t.scrollIntoView({ block: "start" }); }
+    if (first) {
+      first = false;
+      const t = $("k-d-" + (jumpDay || ymd(now)));
+      if (t) t.scrollIntoView({ block: "start" });
+    }
   }, (e) => { $("k-days").innerHTML = `<div class="card"><p class="error">Couldn't load the plan${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; });
+}
+
+// The little calendar that drops down when you tap the month name (like Plan to Eat's ⌄)
+let kCalMonth = null;
+function toggleCal() {
+  const box = $("k-cal"), btn = $("k-mname");
+  if (!box.hidden) { box.hidden = true; btn.setAttribute("aria-expanded", "false"); return; }
+  kCalMonth = new Date(kMonth);
+  box.hidden = false; btn.setAttribute("aria-expanded", "true");
+  drawCal();
+}
+async function drawCal() {
+  const box = $("k-cal"); if (!box || box.hidden) return;
+  const m = kCalMonth, y = m.getFullYear(), mo = m.getMonth();
+  const today = ymd(new Date());
+  // Which days already have meals (dots)
+  let planned = {};
+  if (monthKey(m) === monthKey(kMonth)) planned = kPlan;
+  else { try { const s = await getDoc(doc(db, "clients", KIT, "plan", monthKey(m))); planned = (s.exists() && s.data().days) || {}; } catch (e) {} }
+  if (kCalMonth !== m) return; // moved on while loading
+  const startPad = new Date(y, mo, 1).getDay(), n = new Date(y, mo + 1, 0).getDate();
+  const heads = ["S", "M", "T", "W", "T", "F", "S"].map((d) => `<span class="k-cwd">${d}</span>`).join("");
+  let cells = "";
+  for (let i = 0; i < startPad; i++) cells += `<span></span>`;
+  for (let i = 1; i <= n; i++) {
+    const k = ymd(new Date(y, mo, i));
+    const has = (planned[k] || []).length > 0;
+    cells += `<button type="button" class="k-cday${k === today ? " is-today" : ""}" data-jd="${k}">${i}${has ? `<i class="k-dot" aria-label="meals planned"></i>` : ""}</button>`;
+  }
+  box.innerHTML = `<div class="card k-calcard">
+      <div class="k-calhead"><button class="day" type="button" data-cm="-1" aria-label="Previous month">‹</button>
+        <b>${m.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b>
+        <button class="day" type="button" data-cm="1" aria-label="Next month">›</button></div>
+      <div class="k-calgrid">${heads}${cells}</div>
+    </div>`;
+  box.querySelectorAll("[data-cm]").forEach((b) => (b.onclick = () => { kCalMonth = new Date(y, mo + Number(b.dataset.cm), 1); drawCal(); }));
+  box.querySelectorAll("[data-jd]").forEach((b) => (b.onclick = () => {
+    const d = b.dataset.jd;
+    kMonth = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, 1);
+    kitchenPlan(false, d);
+  }));
 }
 
 function drawDays() {

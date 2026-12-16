@@ -518,6 +518,18 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .k-month { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 4px 0 12px; }
 .k-mnav { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; flex: 1; justify-content: space-between; }
 .k-mnav h2 { margin: 0; font-size: 1.1rem; }
+.k-mname { background: none; border: 0; font: inherit; font-size: 1.1rem; font-weight: 700; color: var(--ink); cursor: pointer; padding: 6px 8px; display: inline-flex; align-items: center; gap: 4px; }
+.k-caret { display: inline-block; font-size: 1.2rem; line-height: 1; transform: translateY(-3px); transition: transform .15s; }
+.k-mname[aria-expanded="true"] .k-caret { transform: translateY(2px) rotate(180deg); }
+.k-calcard { margin: 0 0 12px; }
+.k-calhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.k-calhead .day { border: 0; min-width: 44px; font-size: 1.2rem; cursor: pointer; }
+.k-calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.k-cwd { font-size: .8rem; font-weight: 700; color: var(--muted, #777); padding: 4px 0; }
+.k-cday { position: relative; background: none; border: 0; border-radius: 999px; font: inherit; font-weight: 600; color: var(--ink); padding: 10px 0; cursor: pointer; }
+.k-cday.is-today { background: var(--sky); color: #fff; }
+.k-dot { position: absolute; left: 50%; bottom: 3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--sky); }
+.k-cday.is-today .k-dot { background: #fff; }
 .k-mnav .day { border: 0; min-width: 44px; font-size: 1.2rem; cursor: pointer; }
 #k-today { cursor: pointer; padding: 10px 18px; }
 .k-day { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border-top: 1px solid var(--line); padding: 12px 8px; scroll-margin-top: 130px; }
