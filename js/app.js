@@ -2876,6 +2876,25 @@ async function fillEmptyMenus(menus) {
   if (n) await b.commit();
 }
 
+// Menu fixes worked out with Adria (new dinner rules, start Feb 8, 2027). Each fix replaces that menu's days once (tracked by fixV).
+const MENU_FIX = {
+  m03: { v: 1, items: { 1: [["p119", "Hearty Beef Stew"], ["ing", "Serve over potatoes"]],
+    2: [["p003", "Turkey Scallopine"], ["ing", "Farro (pearled)"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
+    3: [["p120", "Chicken Ratatouille with Penne"]],
+    4: [["p123", "Italian-Style Sausage with Rice"], ["ing", "No rice: the pinto beans are the starch"], ["p005", "Swiss Style Spinach"]],
+    5: [["p118", "Slow Cooker Jambalaya"]], 6: [["p121", "Super Slow Sloppy Joes"], ["ing", "Use ground bison"]], 7: [["p004", "Tamale Pie"]] } }
+};
+let menusFixed = false;
+async function applyMenuFixes(menus) {
+  if (menusFixed) return; menusFixed = true;
+  const b = writeBatch(db); let n = 0;
+  Object.entries(MENU_FIX).forEach(([id, f]) => {
+    const m = menus.find((x) => x.id === id);
+    if (m && (m.fixV || 0) < f.v) { b.update(doc(db, "clients", KIT, "menus", id), { items: seedItems(f.items), fixV: f.v, updatedAt: serverTimestamp() }); n++; }
+  });
+  if (n) await b.commit();
+}
+
 function kitchenMenus() {
   const page = $("page");
   page.innerHTML = viewSwitch() + `<div id="k-mlist"><p class="muted">Loading…</p></div>
@@ -2886,7 +2905,7 @@ function kitchenMenus() {
   unsub = onSnapshot(collection(db, "clients", KIT, "menus"), async (snap) => {
     if (snap.empty && me.admin && !seeded) { seeded = true; try { await seedMenus(); } catch (e) { $("k-mlist").innerHTML = `<div class="card"><p class="error">Couldn't set up your menus${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; } return; }
     kMenus = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name));
-    if (me.admin) fillEmptyMenus(kMenus).catch(() => {});
+    if (me.admin) fillEmptyMenus(kMenus).then(() => applyMenuFixes(kMenus)).catch(() => {});
     $("k-mlist").innerHTML = kMenus.length ? `<div class="card k-menus">${kMenus.map((m) => `<button type="button" class="k-mrow" data-mid="${esc(m.id)}">
         <span><b>${esc(m.name)}</b><span class="muted small">${m.days} Day${m.days === 1 ? "" : "s"} <span class="k-badge ${mealClass(menuMeal(m))}">${menuCount(m)}</span></span></span>
         <span aria-hidden="true">›</span></button>`).join("")}</div>` : `<div class="card"><p class="muted">No saved menus yet.</p></div>`;
