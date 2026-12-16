@@ -563,3 +563,6 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .k-pop button:not([disabled]):active { background: var(--line); }
 .k-pop button[disabled] { opacity: .45; cursor: default; }
 .k-soon { font-size: .75rem; font-weight: 600; }
+.k-meal.k-note, .k-meal.k-ingrow { width: 100%; padding: 0; padding-right: 10px; font: inherit; text-align: left; cursor: pointer; }
+.k-meal.k-note { background: #fbf6e6; }
+.k-meal.k-note .k-mtitle { white-space: normal; font-style: italic; }
