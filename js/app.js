@@ -420,7 +420,7 @@ const SEND_URL = "https://script.google.com/macros/s/AKfycbxYHEgLqLQNTKR3NxUurXg
 const SENDERS = { "adriaweissburg@gmail.com": "*", "dlipscomb.soaring@gmail.com": "EzW", "ujourni.soaring@gmail.com": "AW" };
 function canSend(cid) {
   const s = SENDERS[String((me.user && me.user.email) || "").toLowerCase()];
-  return !!SEND_URL && !!s && (s === "*" || s === cid);
+  return !!SEND_URL && (me.admin || (!!s && (s === "*" || s === cid)));
 }
 function emailBits(t, cid) {
   const e = t.email; if (!e) return "";
