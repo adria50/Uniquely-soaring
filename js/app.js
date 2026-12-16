@@ -2420,7 +2420,8 @@ function renderKitchen(tab, recipeId) {
   tickClock();
   show("client");
   if (tab === "cook") return recipeId ? kitchenRecipe(recipeId) : kitchenCook();
-  const what = tab === "plan" ? "the month calendar and your saved menus" : "the grocery list from the plan, plus Staples";
+  if (tab === "plan") return kitchenPlan();
+  const what = "the grocery list from the plan, plus Staples";
   $("page").innerHTML = `<div class="card"><p class="muted">Coming next: ${what}.</p></div>`;
 }
 
@@ -2571,6 +2572,110 @@ async function importPlanToEat() {
     msg.textContent = "That didn't save" + (e && e.code ? ` (${e.code})` : "") + ". Tell Claude what this says.";
     msg.className = "small error";
   }
+}
+
+
+// ---------------- Kitchen · Plan: the month, one day per row (like Plan to Eat on the phone) ----------------
+// Saved at clients/KIT/plan/YYYY-MM  →  { days: { "YYYY-MM-DD": [ { rid, title, meal } ] } }
+const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"];
+let kMonth = null;      // Date set to the 1st of the month being shown
+let kPlan = {};         // days of the month being shown
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const monthKey = (d) => ymd(d).slice(0, 7);
+
+async function kitchenPlan(jumpToday) {
+  const now = new Date();
+  if (!kMonth || jumpToday) kMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  try { await loadRecipes(); } catch (e) {}
+  const key = monthKey(kMonth);
+  const page = $("page");
+  page.innerHTML = `<div class="k-month">
+      <div class="k-mnav"><button class="day" type="button" data-km="-1" aria-label="Previous month">‹</button>
+        <h2>${kMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2>
+        <button class="day" type="button" data-km="1" aria-label="Next month">›</button></div>
+      <button class="day" type="button" id="k-today">Today</button>
+    </div><div id="k-days"><p class="muted">Loading…</p></div>`;
+  page.querySelectorAll("[data-km]").forEach((b) => (b.onclick = () => { kMonth = new Date(kMonth.getFullYear(), kMonth.getMonth() + Number(b.dataset.km), 1); kitchenPlan(); }));
+  $("k-today").onclick = () => kitchenPlan(true);
+  stopLive();
+  let first = true;
+  unsub = onSnapshot(doc(db, "clients", KIT, "plan", key), (snap) => {
+    kPlan = (snap.exists() && snap.data().days) || {};
+    drawDays();
+    if (first) { first = false; const t = $("k-d-" + ymd(now)); if (t) t.scrollIntoView({ block: "start" }); }
+  }, (e) => { $("k-days").innerHTML = `<div class="card"><p class="error">Couldn't load the plan${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; });
+}
+
+function drawDays() {
+  const today = ymd(new Date());
+  const n = new Date(kMonth.getFullYear(), kMonth.getMonth() + 1, 0).getDate();
+  let html = "";
+  for (let i = 1; i <= n; i++) {
+    const d = new Date(kMonth.getFullYear(), kMonth.getMonth(), i), k = ymd(d);
+    const items = (kPlan[k] || []).slice().sort((a, b) => MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal));
+    const rows = items.map((it) => {
+      const r = (kRecipes || []).find((x) => x.id === it.rid);
+      const pic = r && r.photo ? `<img src="${esc(r.photo)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'k-noimg',textContent:'🍲'}))">` : `<span class="k-noimg">🍲</span>`;
+      return `<a class="k-meal" href="#/kitchen/cook/${esc(it.rid)}">${pic}<span class="k-mtitle">${esc(r ? r.title : it.title)}</span><span class="k-mlabel">${esc(it.meal)}</span></a>`;
+    }).join("");
+    html += `<div class="k-day${k === today ? " is-today" : ""}" id="k-d-${k}">
+      <div class="k-date"><b>${i}</b><span>${d.toLocaleDateString(undefined, { weekday: "short" })}</span></div>
+      <div class="k-meals">${rows}</div>
+      <button class="k-plus" type="button" data-add="${k}" aria-label="Add to ${esc(d.toDateString())}">＋</button>
+    </div>`;
+  }
+  $("k-days").innerHTML = html;
+  $("k-days").querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => planPicker(b.dataset.add)));
+  $("k-days").querySelectorAll(".k-meal").forEach((a) => (a.oncontextmenu = (e) => e.preventDefault()));
+}
+
+// Pick recipes for a day, and change or remove what's already on it
+function planPicker(day) {
+  const d = new Date(day + "T12:00:00");
+  let meal = "Dinner", q = "";
+  const sheet = document.createElement("div");
+  sheet.className = "k-sheet";
+  document.body.appendChild(sheet);
+  const close = () => { sheet.remove(); document.body.style.overflow = ""; };
+  document.body.style.overflow = "hidden";
+  const save = async (items) => {
+    try { await setDoc(doc(db, "clients", KIT, "plan", day.slice(0, 7)), { days: { [day]: items } }, { merge: true }); }
+    catch (e) { alertBox("Didn't save" + (e && e.code ? ` (${e.code})` : "") + ". Tell Claude what this says."); }
+  };
+  const alertBox = (t) => { const m = sheet.querySelector("#k-pmsg"); if (m) { m.textContent = t; m.className = "small error"; } };
+  const draw = () => {
+    const cur = kPlan[day] || [];
+    const list = (kRecipes || []).filter((r) => !q || r.title.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
+    sheet.innerHTML = `<div class="k-panel">
+      <div class="k-phead"><h2>${esc(d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}</h2><button class="link" type="button" id="k-pclose">Done</button></div>
+      ${cur.length ? `<div class="k-onday">${cur.map((it, i) => `<div class="k-onrow"><span>${esc(it.title)}</span>
+          <select data-mi="${i}">${MEALS.map((m) => `<option${m === it.meal ? " selected" : ""}>${m}</option>`).join("")}</select>
+          <button class="link del" type="button" data-rm="${i}">Remove</button></div>`).join("")}</div>` : ""}
+      <div class="days k-mealpick">${MEALS.map((m) => `<button class="day" type="button" data-meal="${m}" aria-pressed="${m === meal}">${m}</button>`).join("")}</div>
+      <input id="k-psearch" type="search" placeholder="Search recipes" value="${esc(q)}" autocomplete="off">
+      <div class="k-plist">${list.map((r) => `<button type="button" class="k-prow" data-rid="${esc(r.id)}"><span>${esc(r.title)}</span><span class="k-course${r.course ? "" : " none"}">${esc(r.course || "No course")}</span></button>`).join("") || `<p class="muted small">No recipes match.</p>`}</div>
+      <div id="k-pmsg" class="small" role="status"></div>
+    </div>`;
+    sheet.querySelector("#k-pclose").onclick = close;
+    sheet.onclick = (e) => { if (e.target === sheet) close(); };
+    sheet.querySelectorAll("[data-meal]").forEach((b) => (b.onclick = () => { meal = b.dataset.meal; draw(); }));
+    const s = sheet.querySelector("#k-psearch");
+    s.oninput = (e) => { q = e.target.value; const pos = e.target.selectionStart; draw(); const n = sheet.querySelector("#k-psearch"); n.focus(); n.setSelectionRange(pos, pos); };
+    sheet.querySelectorAll("[data-rid]").forEach((b) => (b.onclick = async () => {
+      const r = kRecipes.find((x) => x.id === b.dataset.rid);
+      const items = (kPlan[day] || []).concat([{ rid: r.id, title: r.title, meal }]);
+      kPlan[day] = items; await save(items); draw();
+    }));
+    sheet.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
+      const items = (kPlan[day] || []).filter((_, i) => i !== Number(b.dataset.rm));
+      kPlan[day] = items; await save(items); draw();
+    }));
+    sheet.querySelectorAll("[data-mi]").forEach((sel) => (sel.onchange = async () => {
+      const items = (kPlan[day] || []).map((it, i) => i === Number(sel.dataset.mi) ? { ...it, meal: sel.value } : it);
+      kPlan[day] = items; await save(items); draw();
+    }));
+  };
+  draw();
 }
 
 // ---------------- Import (Adria only) ----------------

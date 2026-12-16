@@ -505,7 +505,7 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .k-del { display: block; margin: 18px auto 0; color: var(--error); }
 /* Kitchen: tabs on top, date and time under them, title moves out of the way */
 #client.kitchen { display: flex; flex-direction: column; }
-#client.kitchen .tabs { order: -1; padding-bottom: 6px; flex-wrap: wrap; }
+#client.kitchen .tabs { order: -1; padding: 8px 0 10px; flex-wrap: wrap; background: var(--bg); z-index: 5; }
 #client.kitchen .tabs .tab { flex: 1; text-align: center; font-size: 1rem; padding: 11px 0; }
 #client.kitchen .k-clock { flex-basis: 100%; text-align: center; color: var(--muted); font-weight: 600; margin-top: 8px; }
 #client.kitchen #client-title { display: none; }
@@ -514,3 +514,33 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 #client.kitchen .signout-bottom { order: 3; }
 .k-subs { margin: 4px 0 14px; }
 .k-subs .day { cursor: pointer; }
+/* Kitchen · Plan */
+.k-month { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.k-mnav { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; flex: 1; justify-content: space-between; }
+.k-mnav h2 { margin: 0; font-size: 1.1rem; }
+.k-mnav .day { border: 0; min-width: 44px; font-size: 1.2rem; cursor: pointer; }
+#k-today { cursor: pointer; padding: 10px 18px; }
+.k-day { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border-top: 1px solid var(--line); padding: 12px 8px; scroll-margin-top: 130px; }
+.k-day.is-today { box-shadow: inset 4px 0 0 var(--sun); }
+.k-date { width: 40px; flex: none; text-align: center; line-height: 1.15; padding-top: 6px; }
+.k-date b { display: block; font-size: 1.25rem; }
+.k-date span { font-size: .8rem; color: var(--muted); }
+.k-meals { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
+.k-meal { display: flex; align-items: center; gap: 10px; background: #fff2dc; border: 1px solid #f0dcb4; border-radius: 12px; overflow: hidden; text-decoration: none; color: var(--ink); min-height: 50px; }
+.k-meal img, .k-noimg { width: 56px; height: 50px; object-fit: cover; flex: none; display: flex; align-items: center; justify-content: center; background: #f0dcb4; font-size: 1.3rem; }
+.k-mtitle { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-mlabel { flex: none; font-size: .8rem; color: #9a5a00; font-weight: 600; padding-right: 10px; }
+.k-plus { flex: none; width: 40px; height: 44px; border: 0; background: none; font-size: 1.5rem; color: var(--ink); cursor: pointer; }
+.k-sheet { position: fixed; inset: 0; background: rgba(38, 35, 28, .35); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.k-panel { background: var(--bg); width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); }
+.k-phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.k-phead h2 { margin: 0; font-size: 1.1rem; }
+.k-onday { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; margin-bottom: 12px; }
+.k-onrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.k-onrow:first-child { border-top: 0; }
+.k-onrow span { flex: 1; min-width: 0; font-weight: 600; }
+.k-onrow select { font: inherit; font-size: .88rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 5px 6px; }
+.k-mealpick .day { cursor: pointer; }
+#k-psearch { width: 100%; font: inherit; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 8px; }
+.k-prow { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 4px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
+.k-prow span:first-child { font-weight: 600; }
