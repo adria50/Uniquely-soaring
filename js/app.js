@@ -22,6 +22,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const KIT = "KIT"; // the family Kitchen (recipes, plan, shopping)
 const show = (id) => ["loading", "signin", "home", "client"].forEach((s) => ($(s).hidden = s !== id));
 
 // ---------------- Sign in ----------------
@@ -95,6 +96,9 @@ async function loadAccess(user) {
       me.clients.push({ id, label: shortLabel((c && c.exists() && c.data().label) || "Client: " + id) });
     }
   }
+  // The Kitchen is stored like a client (id KIT) but has its own page, not a client card
+  me.kitchen = me.admin || me.clients.some((c) => c.id === KIT);
+  me.clients = me.clients.filter((c) => c.id !== KIT);
   me.clients.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
 }
 
@@ -162,19 +166,21 @@ function route() {
   if (me.staffName && !me.admin) return renderStaffHome();
   if (location.hash === "#/mine") return renderStaffHome();
   if (location.hash === "#/review" && me.admin) return renderReview();
+  const km = location.hash.match(/^#\/kitchen(?:\/([a-z]+))?(?:\/([A-Za-z0-9]+))?/);
+  if (km && me.kitchen) return renderKitchen(km[1] || "cook", km[2] || null);
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
-  if (me.clients.length === 1 && !m) return (location.hash = "#/c/" + client.id + "/todo");
+  if (me.clients.length === 1 && !m && !me.kitchen) return (location.hash = "#/c/" + client.id + "/todo");
   renderClient(client, (m && m[2]) || "todo");
 }
 window.addEventListener("hashchange", route);
 
 function renderHome() {
-  if (me.clients.length === 1 && !me.admin) { location.hash = "#/c/" + me.clients[0].id + "/todo"; return; }
+  if (me.clients.length === 1 && !me.admin && !me.kitchen) { location.hash = "#/c/" + me.clients[0].id + "/todo"; return; }
   $("who").textContent = me.user.displayName || me.user.email;
   $("who-email").textContent = me.user.email;
-  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
+  $("client-list").innerHTML = (me.admin ? `<a class="client-card mine-card" href="#/review"><span>✅ Kids' to-dos for me</span><span aria-hidden="true">›</span></a>` : "") + (me.admin || me.supTab ? `<a class="client-card mine-card" href="#/mine"><span>📋 My shifts · take data</span><span aria-hidden="true">›</span></a>` : "") + (me.kitchen ? `<a class="client-card mine-card" href="#/kitchen/cook"><span>🍳 Kitchen</span><span aria-hidden="true">›</span></a>` : "") + (me.clients.length
     ? me.clients.map((c) => `<a class="client-card" href="#/c/${esc(c.id)}/todo"><span>${esc(c.label)}</span><span aria-hidden="true">›</span></a>`).join("")
     : `<p class="muted">${me.admin ? "No clients yet. Tap Import to add one." : "Your access is being set up. Once it's ready, you'll see your client here."}</p>`);
   $("admin-tools").hidden = !me.admin;
@@ -2370,6 +2376,126 @@ async function crossKidWarnings(clientId, plan, nextItems, item) {
     personWeek(after, p, ws).warn.filter((x) => !before.includes(x)).forEach((x) => out.push(`Week of ${ws.getMonth() + 1}/${ws.getDate()}: ${x}`));
   }
   return out;
+}
+
+// =====================================================================
+// Kitchen: family recipes, meal plan and shared grocery list
+// Saved under clients/KIT so access works like a client (check "Kitchen" to share it)
+// Tabs: Cook (Recipes, Queue, Freezer) · Plan · Shop
+// =====================================================================
+const COURSES = ["Breakfast", "Lunch", "Main", "Side", "Salad", "Soup", "Snack", "Dessert", "Sauce", "Drink"];
+const KIT_TABS = [["cook", "Cook"], ["plan", "Plan"], ["shop", "Shop"]];
+let kRecipes = null;           // all recipes, loaded once
+let kSub = "recipes";          // Cook: recipes | queue | freezer
+let kCourse = "all", kSearch = "";
+
+async function loadRecipes(force) {
+  if (kRecipes && !force) return kRecipes;
+  const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
+  kRecipes = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+  return kRecipes;
+}
+
+function renderKitchen(tab, recipeId) {
+  if (!KIT_TABS.some(([k]) => k === tab)) tab = "cook";
+  $("client-title").textContent = "Kitchen";
+  $("back-home").hidden = false;
+  $("page-tabs").innerHTML = KIT_TABS.map(([k, l]) => `<a href="#/kitchen/${k}" class="tab" aria-current="${k === tab}">${l}</a>`).join("");
+  show("client");
+  if (tab === "cook") return recipeId ? kitchenRecipe(recipeId) : kitchenCook();
+  const what = tab === "plan" ? "the month calendar and your saved menus" : "the grocery list from the plan, plus Staples";
+  $("page").innerHTML = `<div class="card"><p class="muted">Coming next: ${what}.</p></div>`;
+}
+
+async function kitchenCook() {
+  const page = $("page");
+  const subs = [["recipes", "Recipes"], ["queue", "Queue"], ["freezer", "Freezer"]];
+  const subBar = `<div class="k-subs">${subs.map(([k, l]) => `<button type="button" class="tab" data-ksub="${k}" aria-current="${k === kSub}">${l}</button>`).join("")}</div>`;
+  const wire = () => page.querySelectorAll("[data-ksub]").forEach((b) => (b.onclick = () => { kSub = b.dataset.ksub; kitchenCook(); }));
+  if (kSub !== "recipes") {
+    page.innerHTML = subBar + `<div class="card"><p class="muted">Coming next: ${kSub === "queue" ? "recipes you want to make soon" : "what's in the freezer"}.</p></div>`;
+    return wire();
+  }
+  if (!kRecipes) page.innerHTML = subBar + `<p class="muted">Loading recipes…</p>`;
+  let list;
+  try { list = await loadRecipes(); }
+  catch (e) { page.innerHTML = subBar + `<div class="card"><p class="error">Couldn't load recipes${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; return wire(); }
+  if (!list.length) {
+    page.innerHTML = subBar + `<div class="card"><h2>No recipes yet</h2>${me.admin
+      ? `<p>Bring in your recipes from Plan to Eat. This only needs to happen once.</p><button id="k-import" class="btn primary" type="button">Bring in my Plan to Eat recipes</button><div id="k-msg" class="small" role="status" aria-live="polite"></div>`
+      : `<p class="muted">Adria hasn't added recipes yet.</p>`}</div>`;
+    wire();
+    if (me.admin) $("k-import").onclick = importPlanToEat;
+    return;
+  }
+  const counts = {}; list.forEach((r) => { const c = r.course || ""; counts[c] = (counts[c] || 0) + 1; });
+  const chip = (k, l, n) => `<button type="button" class="tab k-chip" data-kc="${esc(k)}" aria-current="${kCourse === k}">${esc(l)} <span class="k-n">${n}</span></button>`;
+  const chips = chip("all", "All", list.length) + COURSES.filter((c) => counts[c]).map((c) => chip(c, c, counts[c])).join("")
+    + (counts[""] ? chip("none", "No course", counts[""]) : "");
+  page.innerHTML = subBar + `<div class="card k-card">
+      <input id="k-search" type="search" placeholder="Search recipes or ingredients" value="${esc(kSearch)}" autocomplete="off">
+      <div class="k-chips">${chips}</div>
+      <div id="k-list"></div>
+    </div>`;
+  wire();
+  const draw = () => {
+    const q = kSearch.trim().toLowerCase();
+    const shown = list.filter((r) => (kCourse === "all" || (kCourse === "none" ? !r.course : r.course === kCourse))
+      && (!q || r.title.toLowerCase().includes(q) || (r.ingredients || []).some((i) => i.toLowerCase().includes(q))));
+    $("k-list").innerHTML = `<p class="muted small">${shown.length} recipe${shown.length === 1 ? "" : "s"}</p>` + shown.map((r) =>
+      `<a class="k-row" href="#/kitchen/cook/${esc(r.id)}"><span class="k-title">${esc(r.title)}</span><span class="k-course${r.course ? "" : " none"}">${esc(r.course || "No course")}</span></a>`).join("");
+  };
+  page.querySelectorAll("[data-kc]").forEach((b) => (b.onclick = () => {
+    kCourse = b.dataset.kc;
+    page.querySelectorAll("[data-kc]").forEach((x) => x.setAttribute("aria-current", String(x === b)));
+    draw();
+  }));
+  $("k-search").oninput = (e) => { kSearch = e.target.value; draw(); };
+  draw();
+}
+
+async function kitchenRecipe(id) {
+  const page = $("page");
+  let r;
+  try { r = (await loadRecipes()).find((x) => x.id === id); } catch (e) { r = null; }
+  if (!r) { page.innerHTML = `<div class="card"><p class="muted">Couldn't find that recipe.</p><a href="#/kitchen/cook" class="link">‹ All recipes</a></div>`; return; }
+  const meta = [r.course || "No course", r.servings ? `Serves ${r.servings}` : "", r.prep ? `Prep ${r.prep} min` : "", r.cook ? `Cook ${r.cook} min` : ""].filter(Boolean);
+  let host = ""; try { host = r.source ? new URL(r.source).hostname.replace(/^www\./, "") : ""; } catch (e) {}
+  page.innerHTML = `<a href="#/kitchen/cook" class="link k-back">‹ All recipes</a>
+    <div class="card k-recipe">
+      ${r.photo ? `<img class="k-photo" src="${esc(r.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+      <h2>${esc(r.title)}</h2>
+      <p class="muted small">${meta.map(esc).join(" · ")}</p>
+      <h3>Ingredients</h3>
+      <ul class="k-ing">${(r.ingredients || []).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
+      <h3>Directions</h3>
+      <div class="k-dir">${r.directions ? esc(r.directions) : `<span class="muted">No directions saved.</span>`}</div>
+      ${host ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">From ${esc(host)}</a></p>` : ""}
+    </div>`;
+  window.scrollTo(0, 0);
+}
+
+async function importPlanToEat() {
+  const btn = $("k-import"), msg = $("k-msg");
+  btn.disabled = true; msg.textContent = "Bringing them in…"; msg.className = "small";
+  try {
+    const have = await getDocs(collection(db, "clients", KIT, "recipes"));
+    if (!have.empty) { msg.textContent = "They're already here."; kRecipes = null; return kitchenCook(); }
+    const data = await (await fetch("kitchen/plantoeat-recipes.json?v=1", { cache: "no-store" })).json();
+    const recs = data.recipes || [];
+    await setDoc(doc(db, "clients", KIT), { label: "Kitchen", updatedAt: serverTimestamp() }, { merge: true });
+    for (let i = 0; i < recs.length; i += 400) {
+      const b = writeBatch(db);
+      recs.slice(i, i + 400).forEach(({ id, ...r }) => b.set(doc(db, "clients", KIT, "recipes", id), { ...r, addedAt: serverTimestamp() }));
+      await b.commit();
+    }
+    kRecipes = null;
+    await kitchenCook();
+  } catch (e) {
+    btn.disabled = false;
+    msg.textContent = "That didn't save" + (e && e.code ? ` (${e.code})` : "") + ". Tell Claude what this says.";
+    msg.className = "small error";
+  }
 }
 
 // ---------------- Import (Adria only) ----------------

@@ -473,3 +473,23 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .ta-cell.i { background: #2e7d3e; border-color: #2e7d3e; color: #fff; }
 .ta-cell.p { background: #b4372f; border-color: #b4372f; color: #fff; font-size: 1.2rem; }
 .ta-cell.off { border: 0; background: none; }
+
+/* ---------- Kitchen ---------- */
+.k-subs { display: flex; gap: 6px; margin: 0 0 12px; }
+.k-subs .tab { font: inherit; font-weight: 600; font-size: .9rem; padding: 7px 14px; cursor: pointer; }
+.k-card { padding: 18px; }
+.k-card input[type="search"] { width: 100%; font: inherit; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.k-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
+.k-chip { font: inherit; font-size: .85rem; padding: 6px 11px; cursor: pointer; }
+.k-n { opacity: .65; font-weight: 500; margin-left: 2px; }
+.k-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 2px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.k-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.k-course { flex: none; font-size: .78rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #fff2dc; color: #9a5a00; }
+.k-course.none { background: #fbe6e3; color: var(--error); }
+.k-back { display: inline-block; margin: 0 0 10px; }
+.k-recipe h2 { margin-bottom: 4px; }
+.k-recipe h3 { margin: 18px 0 6px; font-size: 1rem; }
+.k-photo { width: calc(100% + 48px); margin: -24px -24px 16px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius) var(--radius) 0 0; display: block; }
+.k-ing { margin: 0; padding-left: 20px; }
+.k-ing li { margin: 4px 0; }
+.k-dir { white-space: pre-line; }
