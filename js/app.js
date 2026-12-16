@@ -2836,7 +2836,21 @@ const MENU_SEED = [
   ["m06", "Month 1, Week 4", 7, { 1: [["p042", "Burger Heaven Casserole"]], 2: [["p264", "Family Size Turkey and Garden Vegetables"]], 3: [["p297", "Oven Baked Chicken and Peppers"]],
     4: [["p034", "Savory Sausage Stew"]], 5: [["ing", "Lemon Pepper Salmon"], ["p148", "Corn Cake"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
     6: [["p265", "Baked Ziti"]], 7: [["p032", "3 Bean Chili"]] }],
-  ["m07", "Month 2, Week 1", 7], ["m08", "Month 2, Week 2", 7], ["m09", "Month 2, Week 3", 7], ["m10", "Month 2, Week 4", 7],
+  ["m07", "Month 2, Week 1", 7, { 1: [["ing", "Peas"], ["ing", "Rice"], ["p035", "Smothered Steak & Onions"]],
+    2: [["ing", "Steamed zucchini"], ["ing", "Bisquits"], ["p094", "CREAMY PESTO TURKEY"]], 3: [["p012", "Chicken Chowder"]], 4: [["p168", "Italian Sausage Soup With Orzo"]],
+    5: [["ing", "String beans"], ["p156", "Hot Water Cornbread"], ["p022", "Air Fried Catfish Strips"]], 6: [["p298", "Homemade Hamburger Helper Recipe"]],
+    7: [["ing", "Tacos (1 lb. Ground venison)"]] }],
+  ["m08", "Month 2, Week 2", 7, { 1: [["p139", "Beef Bourguignon"], ["p018", "Rustic Garlic Mashed Potatoes"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
+    2: [["p145", "Butter Turkey Curry"], ["ing", "Pasta"], ["p014", "Garlic Parmesan Roasted Asparagus"]], 3: [["p183", "Cracked Out Chicken Tater Tot Casserole"]],
+    4: [["ing", "Rice"], ["ing", "Brussel Sprouts in cheese sauce"], ["p235", "No Peek Pork Chop Casserole"]], 5: [["p142", "Creamy Garlic Butter Tuscan Shrimp"]],
+    6: [["p121", "Super Slow Sloppy Joes"]], 7: [["ing", "Homemade Burritos (1 lb. Ground Bison)"]] }],
+  ["m09", "Month 2, Week 3", 7, { 1: [["p150", "Easy & Delicious Slow Cooker Shepherd's Pie"]],
+    2: [["ing", "Brussel Sprouts"], ["p137", "Mongolian Glazed Meatballs"], ["p244", "Homemade Garlic Knots"]], 3: [["p239", "Southern-Style Chicken & Sausage"]],
+    4: [["p154", "Spaghetti and Meatballs"]], 5: [["p263", "Shrimp Fried Rice"]], 6: [["p002", "Venison Nachos"]], 7: [["ing", "Chili cheese hotdogs"]] }],
+  ["m10", "Month 2, Week 4", 7, { 1: [["p237", "Asian Beef Stew"], ["ing", "Jiffy Cornbread"]], 2: [["p289", "Chipotle-Style Power Bowl (Magnesium & Fiber Boosted)"]],
+    3: [["p140", "Tuscan Chicken Mac And Cheese (ONE POT, STOVE TOP)"]], 4: [["p135", "Loaded Baked Potato Soup"]],
+    5: [["ing", "Fried fish"], ["ing", "Hawaiian Roles"], ["p161", "Root Vegetable Fries"]], 6: [["p243", "Slow Cooker Tasty Mex Casserole"]],
+    7: [["ing", "Pasta"], ["p014", "Garlic Parmesan Roasted Asparagus"], ["p046", "Szechuan Meat"]] }],
   ["m11", "Month 3, Week 1", 5], ["m12", "Month 3, Week 3", 5]
 ];
 // [rid, title] is a recipe; ["ing", text] is a loose ingredient line. All Dinner unless a 3rd value says otherwise.
