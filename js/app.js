@@ -191,6 +191,7 @@ function renderHome() {
 }
 
 function renderClient(client, page) {
+  $("client").classList.remove("kitchen");
   $("client-title").textContent = client.label;
   $("back-home").hidden = !me.admin && me.clients.length === 1;
   const pages = client.id === "SUP" ? SUP_TABS.filter((t) => me.admin || t.id === me.supTab).map((t) => [t.id, t.name]) : client.id === "EzW" ? PAGES.slice(0, 4).concat([["iep", "IEP"]], PAGES.slice(4)) : PAGES;
@@ -360,6 +361,7 @@ async function renderSupTab(client, tab) {
 // 1) past-due to-dos from kids WITH a supervisor (look into what and why)
 // 2) every open to-do for kids WITHOUT a supervisor (REVIEWS[id].with is empty -> hers)
 function renderReview() {
+  $("client").classList.remove("kitchen");
   show("client"); $("client-title").textContent = "Kids' to-dos for me"; $("back-home").hidden = false; $("page-tabs").innerHTML = "";
   $("page").innerHTML = `<div id="rev-wrap"><p class="muted">Loading…</p></div>`;
   const ids = ["AW", "EzW", "EdW"].filter((id) => me.clients.some((c) => c.id === id));
@@ -886,6 +888,7 @@ async function loadTimeOff(path) { try { return (await getDocs(collection(db, ..
 let shDay = 0;
 async function renderStaffHome() {
   const isStaffLogin = !!me.staffName && !me.admin;
+  $("client").classList.remove("kitchen");
   show("client"); $("client-title").textContent = "My shifts"; $("back-home").hidden = isStaffLogin; $("page-tabs").innerHTML = "";
   $("page").innerHTML = `<p class="muted">Loading…</p>`;
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + shDay);
@@ -2399,11 +2402,22 @@ async function loadRecipes(force) {
   return kRecipes;
 }
 
+let kClockTimer = null;
+function tickClock() {
+  const el = $("k-clock"); if (!el) return;
+  const now = new Date();
+  el.textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) + " · " + now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  clearTimeout(kClockTimer); kClockTimer = setTimeout(tickClock, (60 - now.getSeconds()) * 1000);
+}
 function renderKitchen(tab, recipeId) {
   if (!KIT_TABS.some(([k]) => k === tab)) tab = "cook";
+  // Kitchen layout: Cook / Plan / Shop at the very top, then today's date and time
+  $("client").classList.add("kitchen");
   $("client-title").textContent = "Kitchen";
   $("back-home").hidden = false;
-  $("page-tabs").innerHTML = KIT_TABS.map(([k, l]) => `<a href="#/kitchen/${k}" class="tab" aria-current="${k === tab}">${l}</a>`).join("");
+  $("page-tabs").innerHTML = KIT_TABS.map(([k, l]) => `<a href="#/kitchen/${k}" class="tab" aria-current="${k === tab}">${l}</a>`).join("")
+    + `<div class="k-clock" id="k-clock"></div>`;
+  tickClock();
   show("client");
   if (tab === "cook") return recipeId ? kitchenRecipe(recipeId) : kitchenCook();
   const what = tab === "plan" ? "the month calendar and your saved menus" : "the grocery list from the plan, plus Staples";
@@ -2413,7 +2427,7 @@ function renderKitchen(tab, recipeId) {
 async function kitchenCook() {
   const page = $("page");
   const subs = [["recipes", "Recipes"], ["queue", "Queue"], ["freezer", "Freezer"]];
-  const subBar = `<div class="k-subs">${subs.map(([k, l]) => `<button type="button" class="tab" data-ksub="${k}" aria-current="${k === kSub}">${l}</button>`).join("")}</div>`;
+  const subBar = `<div class="days k-subs">${subs.map(([k, l]) => `<button type="button" class="day" data-ksub="${k}" aria-pressed="${k === kSub}">${l}</button>`).join("")}</div>`;
   const wire = () => page.querySelectorAll("[data-ksub]").forEach((b) => (b.onclick = () => { kSub = b.dataset.ksub; kitchenCook(); }));
   if (kSub !== "recipes") {
     page.innerHTML = subBar + `<div class="card"><p class="muted">Coming next: ${kSub === "queue" ? "recipes you want to make soon" : "what's in the freezer"}.</p></div>`;
