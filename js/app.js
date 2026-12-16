@@ -2826,17 +2826,40 @@ const MENU_SEED = [
   ["m01", "Breakfast menu", 7], ["m02", "Crockpot Lunches", 1],
   ["m03", "Month 1, Week 1", 7, { 1: [["p119", "Hearty Beef Stew"]], 2: [["p003", "Turkey Scallopine"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"], ["p066", "CAULIFLOWER “RICE”"]],
     3: [["p120", "Chicken Ratatouille with Penne"]], 4: [["p123", "Italian-Style Sausage with Rice"]], 5: [["p118", "Slow Cooker Jambalaya"]], 6: [["p017", "Bison/Venison Burgers"]], 7: [["p004", "Tamale Pie"]] }],
-  ["m04", "Month 1, Week 2", 7], ["m05", "Month 1, Week 3", 7], ["m06", "Month 1, Week 4", 7],
+  ["m04", "Month 1, Week 2", 7, { 1: [["p036", "Sweet Asian Beef Stir-Fry"]], 2: [["p014", "Garlic Parmesan Roasted Asparagus"], ["p026", "Roasted Red Potatoes"], ["p001", "Honey-Dijon Turkey Cutlets"]],
+    3: [["p031", "Chicken Noodle Casserole"]], 4: [["p267", "Turkey Sausage Stir-Fry"]], 5: [["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese, Frozen fish patties"]],
+    6: [["p270", "Doritos Taco Salad"]], 7: [["p041", "Ole Fiesta Casserole"]] }],
+  ["m05", "Month 1, Week 3", 7, { 1: [["p011", "Baked Sweet Potatoes"], ["p005", "Swiss Style Spinach"], ["p010", "Outback Steakhouse-Style Steak"]],
+    2: [["p223", "Copycat KFC Green Beans Recipe"], ["p009", "All American Meat Loaf"], ["p018", "Rustic Garlic Mashed Potatoes"]],
+    3: [["p159", "Classic Baked Macaroni and Cheese Recipe"], ["p101", "Southern Oven Fried Chicken"], ["p296", "Black Folks Soul Food Cabbage Recipe"]],
+    4: [["ing", "Individualized Pizza’s"]], 5: [["p268", "Creamy Shrimp Alfredo Pasta"]], 6: [["p158", "Chili Con Carne"]], 7: [["p304", "Gyros"]] }],
+  ["m06", "Month 1, Week 4", 7, { 1: [["p042", "Burger Heaven Casserole"]], 2: [["p264", "Family Size Turkey and Garden Vegetables"]], 3: [["p297", "Oven Baked Chicken and Peppers"]],
+    4: [["p034", "Savory Sausage Stew"]], 5: [["ing", "Lemon Pepper Salmon"], ["p148", "Corn Cake"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
+    6: [["p265", "Baked Ziti"]], 7: [["p032", "3 Bean Chili"]] }],
   ["m07", "Month 2, Week 1", 7], ["m08", "Month 2, Week 2", 7], ["m09", "Month 2, Week 3", 7], ["m10", "Month 2, Week 4", 7],
   ["m11", "Month 3, Week 1", 5], ["m12", "Month 3, Week 3", 5]
 ];
+// [rid, title] is a recipe; ["ing", text] is a loose ingredient line. All Dinner unless a 3rd value says otherwise.
+function seedItems(items) {
+  const it = {};
+  Object.entries(items || {}).forEach(([n, list]) => (it[n] = list.map(([a, b, meal = "Dinner"]) => a === "ing" ? { kind: "ing", text: b, meal } : { rid: a, title: b, meal })));
+  return it;
+}
 async function seedMenus() {
   const b = writeBatch(db);
-  MENU_SEED.forEach(([id, name, days, items], i) => {
-    const it = {}; Object.entries(items || {}).forEach(([n, list]) => (it[n] = list.map(([rid, title]) => ({ rid, title, meal: "Dinner" }))));
-    b.set(doc(db, "clients", KIT, "menus", id), { name, days, order: i, items: it, updatedAt: serverTimestamp() });
-  });
+  MENU_SEED.forEach(([id, name, days, items], i) => b.set(doc(db, "clients", KIT, "menus", id), { name, days, order: i, items: seedItems(items), updatedAt: serverTimestamp() }));
   await b.commit();
+}
+// Fill a saved menu from MENU_SEED only while it's still completely empty (never overwrites her edits)
+let menusFilled = false;
+async function fillEmptyMenus(menus) {
+  if (menusFilled) return; menusFilled = true;
+  const b = writeBatch(db); let n = 0;
+  MENU_SEED.forEach(([id, , , items]) => {
+    const m = menus.find((x) => x.id === id);
+    if (m && items && !Object.values(m.items || {}).some((l) => l && l.length)) { b.update(doc(db, "clients", KIT, "menus", id), { items: seedItems(items), updatedAt: serverTimestamp() }); n++; }
+  });
+  if (n) await b.commit();
 }
 
 function kitchenMenus() {
@@ -2849,6 +2872,7 @@ function kitchenMenus() {
   unsub = onSnapshot(collection(db, "clients", KIT, "menus"), async (snap) => {
     if (snap.empty && me.admin && !seeded) { seeded = true; try { await seedMenus(); } catch (e) { $("k-mlist").innerHTML = `<div class="card"><p class="error">Couldn't set up your menus${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; } return; }
     kMenus = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name));
+    if (me.admin) fillEmptyMenus(kMenus).catch(() => {});
     $("k-mlist").innerHTML = kMenus.length ? `<div class="card k-menus">${kMenus.map((m) => `<button type="button" class="k-mrow" data-mid="${esc(m.id)}">
         <span><b>${esc(m.name)}</b><span class="muted small">${m.days} Day${m.days === 1 ? "" : "s"} <span class="k-badge ${mealClass(menuMeal(m))}">${menuCount(m)}</span></span></span>
         <span aria-hidden="true">›</span></button>`).join("")}</div>` : `<div class="card"><p class="muted">No saved menus yet.</p></div>`;
