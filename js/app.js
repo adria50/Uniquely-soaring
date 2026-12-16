@@ -2952,6 +2952,20 @@ const MONTH3 = [
     ["ing", "Pick, waiting on OK: Greek Orzo Skillet"], ["ing", "Pick, waiting on OK: Picadillo"], ["ing", "Pick, waiting on OK: Mexican Street Corn Skillet"],
     ["ing", "Pick, waiting on OK: Cowboy Cornbread Skillet"], ["ing", "Pick, waiting on OK: Gnocchi Skillet (no mushrooms)"]] }]
 ];
+// One-day menu changes (each runs once, tracked by dayFix_<key>). Only that day is replaced.
+const DAY_FIX = {
+  m04d5: { id: "m04", day: 5, items: [["p171", "Beer Battered Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] }
+};
+let dayFixDone = false;
+async function applyDayFixes(menus) {
+  if (dayFixDone) return; dayFixDone = true;
+  const b = writeBatch(db); let n = 0;
+  Object.entries(DAY_FIX).forEach(([k, f]) => {
+    const m = menus.find((x) => x.id === f.id);
+    if (m && !m["dayFix_" + k]) { b.update(doc(db, "clients", KIT, "menus", f.id), { ["items." + f.day]: seedItems({ [f.day]: f.items })[f.day], ["dayFix_" + k]: true, updatedAt: serverTimestamp() }); n++; }
+  });
+  if (n) await b.commit();
+}
 let month3Done = false;
 async function fillMonth3(menus) {
   if (month3Done) return; month3Done = true;
@@ -2977,7 +2991,7 @@ function kitchenMenus() {
   unsub = onSnapshot(collection(db, "clients", KIT, "menus"), async (snap) => {
     if (snap.empty && me.admin && !seeded) { seeded = true; try { await seedMenus(); } catch (e) { $("k-mlist").innerHTML = `<div class="card"><p class="error">Couldn't set up your menus${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; } return; }
     kMenus = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name));
-    if (me.admin) fillEmptyMenus(kMenus).then(() => applyMenuFixes(kMenus)).then(() => fillMonth3(kMenus)).catch(() => {});
+    if (me.admin) fillEmptyMenus(kMenus).then(() => applyMenuFixes(kMenus)).then(() => fillMonth3(kMenus)).then(() => applyDayFixes(kMenus)).catch(() => {});
     $("k-mlist").innerHTML = kMenus.length ? `<div class="card k-menus">${kMenus.map((m) => `<button type="button" class="k-mrow" data-mid="${esc(m.id)}">
         <span><b>${esc(m.name)}</b><span class="muted small">${m.days} Day${m.days === 1 ? "" : "s"} <span class="k-badge ${mealClass(menuMeal(m))}">${menuCount(m)}</span></span></span>
         <span aria-hidden="true">›</span></button>`).join("")}</div>` : `<div class="card"><p class="muted">No saved menus yet.</p></div>`;
