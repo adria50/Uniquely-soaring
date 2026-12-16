@@ -2407,7 +2407,7 @@ let kSub = "recipes";          // Cook: recipes | queue | freezer
 let kCourse = "all", kSearch = "";
 
 // True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding, double-batch Cracked Out Chicken Tater Tot Casserole
-const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127", "p038", "p050", "p154", "p037", "p117", "p074", "p162", "p266", "p238", "p044", "p063", "p072", "p073", "p144", "p131", "p181", "p093", "p122", "p146", "p170", "p269", "p282", "p292", "p299", "p207", "p300", "p186", "p209", "p208", "p098", "p175", "p167", "p202", "p203", "p129", "p100", "p113", "p222", "p284", "p295", "p184", "p187", "p116", "p198", "p214", "p242"];
+const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127", "p038", "p050", "p154", "p037", "p117", "p074", "p162", "p266", "p238", "p044", "p063", "p072", "p073", "p144", "p131", "p181", "p093", "p122", "p146", "p170", "p269", "p282", "p292", "p299", "p207", "p300", "p186", "p209", "p208", "p098", "p175", "p167", "p202", "p203", "p129", "p100", "p113", "p222", "p284", "p295", "p184", "p187", "p116", "p198", "p214", "p242", "p043"];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
   const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
@@ -2911,10 +2911,10 @@ const MENU_FIX = {
     3: [["p239", "Southern-Style Chicken & Sausage"], ["p011", "Baked Sweet Potatoes"]],
     4: [["p128", "Italian Sausage with Roasted Veggies"], ["ing", "White (cannellini) beans"]], 5: [["p263", "Shrimp Fried Rice"]],
     6: [["p298", "Homemade Hamburger Helper Recipe"]], 7: [["p002", "Venison Nachos"]] } },
-  m10: { v: 1, items: { 1: [["p237", "Asian Beef Stew"], ["ing", "Serve over rice"]],
+  m10: { v: 2, items: { 1: [["p237", "Asian Beef Stew"], ["ing", "Serve over rice"]],
     2: [["p289", "Chipotle-Style Power Bowl (Magnesium & Fiber Boosted)"], ["ing", "Use roasted sweet potatoes instead of cauliflower rice"]],
     3: [["p140", "Tuscan Chicken Mac And Cheese (ONE POT, STOVE TOP)"]],
-    4: [["p078", "BARBECUE PORK RIBS"], ["ing", "Baked beans"], ["p223", "Copycat KFC Green Beans Recipe"]],
+    4: [["p217", "My Dad’s BBQ Ribs"], ["ing", "Baked beans"], ["p223", "Copycat KFC Green Beans Recipe"]],
     5: [["ing", "Fried fish"], ["ing", "Jiffy Cornbread"], ["p161", "Root Vegetable Fries"]],
     6: [["p174", "Sloppy Joe Tater Tot Casserole"]], 7: [["p271", "Del Taco’s Macho Combo Burrito Recipe"]] } }
 };
