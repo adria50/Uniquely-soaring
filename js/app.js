@@ -2436,6 +2436,7 @@ async function kitchenCook() {
   const chips = chip("all", "All", list.length) + COURSES.filter((c) => counts[c]).map((c) => chip(c, c, counts[c])).join("")
     + (counts[""] ? chip("none", "No course", counts[""]) : "");
   page.innerHTML = subBar + `<div class="card k-card">
+      <button id="k-add" class="btn small k-add" type="button">＋ Add a recipe</button>
       <input id="k-search" type="search" placeholder="Search recipes or ingredients" value="${esc(kSearch)}" autocomplete="off">
       <div class="k-chips">${chips}</div>
       <div id="k-list"></div>
@@ -2454,6 +2455,7 @@ async function kitchenCook() {
     draw();
   }));
   $("k-search").oninput = (e) => { kSearch = e.target.value; draw(); };
+  $("k-add").onclick = () => recipeEditor(null);
   draw();
 }
 
@@ -2464,7 +2466,7 @@ async function kitchenRecipe(id) {
   if (!r) { page.innerHTML = `<div class="card"><p class="muted">Couldn't find that recipe.</p><a href="#/kitchen/cook" class="link">‹ All recipes</a></div>`; return; }
   const meta = [r.course || "No course", r.servings ? `Serves ${r.servings}` : "", r.prep ? `Prep ${r.prep} min` : "", r.cook ? `Cook ${r.cook} min` : ""].filter(Boolean);
   let host = ""; try { host = r.source ? new URL(r.source).hostname.replace(/^www\./, "") : ""; } catch (e) {}
-  page.innerHTML = `<a href="#/kitchen/cook" class="link k-back">‹ All recipes</a>
+  page.innerHTML = `<div class="k-top"><a href="#/kitchen/cook" class="link k-back">‹ All recipes</a><button id="k-edit" class="btn small" type="button">Edit</button></div>
     <div class="card k-recipe">
       ${r.photo ? `<img class="k-photo" src="${esc(r.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
       <h2>${esc(r.title)}</h2>
@@ -2475,7 +2477,63 @@ async function kitchenRecipe(id) {
       <div class="k-dir">${r.directions ? esc(r.directions) : `<span class="muted">No directions saved.</span>`}</div>
       ${host ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">From ${esc(host)}</a></p>` : ""}
     </div>`;
+  $("k-edit").onclick = () => recipeEditor(r);
   window.scrollTo(0, 0);
+}
+
+// Edit any recipe (or add a new one when r is null)
+function recipeEditor(r) {
+  const isNew = !r; r = r || { title: "", course: "", servings: null, prep: null, cook: null, ingredients: [], directions: "", source: "", photo: "" };
+  const page = $("page");
+  const opt = (c) => `<option value="${esc(c)}"${(r.course || "") === c ? " selected" : ""}>${esc(c || "No course")}</option>`;
+  page.innerHTML = `<div class="k-top"><a href="${isNew ? "#/kitchen/cook" : "#/kitchen/cook/" + esc(r.id)}" class="link k-back" id="k-cancel">‹ Cancel</a></div>
+    <form class="card k-form" id="k-form">
+      <h2>${isNew ? "New recipe" : "Edit recipe"}</h2>
+      <label for="kf-title">Name</label><input id="kf-title" value="${esc(r.title)}" required autocomplete="off">
+      <label for="kf-course">Course</label><select id="kf-course">${[""].concat(COURSES).map(opt).join("")}</select>
+      <div class="k-nums">
+        <div><label for="kf-serv">Serves</label><input id="kf-serv" type="number" min="0" inputmode="numeric" value="${r.servings ?? ""}"></div>
+        <div><label for="kf-prep">Prep (min)</label><input id="kf-prep" type="number" min="0" inputmode="numeric" value="${r.prep ?? ""}"></div>
+        <div><label for="kf-cook">Cook (min)</label><input id="kf-cook" type="number" min="0" inputmode="numeric" value="${r.cook ?? ""}"></div>
+      </div>
+      <label for="kf-ing">Ingredients (one per line)</label><textarea id="kf-ing" rows="10">${esc((r.ingredients || []).join("\n"))}</textarea>
+      <label for="kf-dir">Directions</label><textarea id="kf-dir" rows="10">${esc(r.directions || "")}</textarea>
+      <label for="kf-src">Where it's from (link or book)</label><input id="kf-src" value="${esc(r.source || "")}" autocomplete="off">
+      <label for="kf-photo">Photo link</label><input id="kf-photo" value="${esc(r.photo || "")}" autocomplete="off">
+      <button class="btn primary" type="submit">Save</button>
+      <div id="kf-msg" class="small" role="status" aria-live="polite"></div>
+      ${isNew ? "" : `<button id="kf-del" class="link del k-del" type="button">Delete this recipe</button>`}
+    </form>`;
+  window.scrollTo(0, 0);
+  const n = (id) => { const v = parseInt($(id).value, 10); return v > 0 ? v : null; };
+  $("k-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $("kf-msg");
+    const data = {
+      title: $("kf-title").value.trim(), course: $("kf-course").value,
+      servings: n("kf-serv"), prep: n("kf-prep"), cook: n("kf-cook"),
+      ingredients: $("kf-ing").value.split("\n").map((x) => x.trim()).filter(Boolean),
+      directions: $("kf-dir").value.trim(), source: $("kf-src").value.trim(), photo: $("kf-photo").value.trim(),
+      updatedAt: serverTimestamp()
+    };
+    if (!data.title) { msg.textContent = "Give it a name first."; msg.className = "small error"; return; }
+    try {
+      const id = isNew ? "r" + Date.now().toString(36) : r.id;
+      await setDoc(doc(db, "clients", KIT, "recipes", id), isNew ? { ...data, addedAt: serverTimestamp() } : data, { merge: true });
+      const saved = { ...r, ...data, id };
+      if (kRecipes) { kRecipes = kRecipes.filter((x) => x.id !== id).concat([saved]).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" })); }
+      location.hash = "#/kitchen/cook/" + id;
+      if (!isNew) kitchenRecipe(id);
+    } catch (err) { msg.textContent = "Didn't save" + (err && err.code ? ` (${err.code})` : "") + ". Tell Claude what this says."; msg.className = "small error"; }
+  };
+  if (!isNew) $("kf-del").onclick = async () => {
+    if (!confirm(`Delete "${r.title}"? This can't be undone.`)) return;
+    try {
+      await deleteDoc(doc(db, "clients", KIT, "recipes", r.id));
+      if (kRecipes) kRecipes = kRecipes.filter((x) => x.id !== r.id);
+      location.hash = "#/kitchen/cook";
+    } catch (err) { $("kf-msg").textContent = "Didn't delete. Try again."; $("kf-msg").className = "small error"; }
+  };
 }
 
 async function importPlanToEat() {
