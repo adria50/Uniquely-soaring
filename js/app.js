@@ -419,7 +419,7 @@ function renderTodo(client, path) {
 const SEND_URL = "https://script.google.com/macros/s/AKfycbxYHEgLqLQNTKR3NxUurXgJgwAAZflg65JndDRQxdeVCWwikYAFppoV1JD-79tBJaAt/exec";
 const SENDERS = { "adriaweissburg@gmail.com": "*", "dlipscomb.soaring@gmail.com": "EzW", "ujourni.soaring@gmail.com": "AW" };
 // Supervisors with their own helper send FROM their Soaring Gmail (3weissburgs CC'd). Paste each Web app link here.
-const OWN_SEND = { "dlipscomb.soaring@gmail.com": "", "ujourni.soaring@gmail.com": "" };
+const OWN_SEND = { "dlipscomb.soaring@gmail.com": "https://script.google.com/macros/s/AKfycbzCzYMpbNtbsqB8OrkzqLPiWksg6oSfTi7PiaJmntat_nOl15U76yitWFQyV9PhEjaMPw/exec", "ujourni.soaring@gmail.com": "" };
 const ownSendUrl = () => OWN_SEND[String((me.user && me.user.email) || "").toLowerCase()] || "";
 function canSend(cid) {
   const s = SENDERS[String((me.user && me.user.email) || "").toLowerCase()];
