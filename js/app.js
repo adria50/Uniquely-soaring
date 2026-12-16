@@ -2896,7 +2896,27 @@ const MENU_FIX = {
     2: [["p003", "Turkey Scallopine"], ["ing", "Farro (pearled)"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
     3: [["p120", "Chicken Ratatouille with Penne"]],
     4: [["p123", "Italian-Style Sausage with Rice"], ["ing", "No rice: the pinto beans are the starch"], ["p005", "Swiss Style Spinach"]],
-    5: [["p118", "Slow Cooker Jambalaya"]], 6: [["p121", "Super Slow Sloppy Joes"], ["ing", "Use ground bison"]], 7: [["p004", "Tamale Pie"]] } }
+    5: [["p118", "Slow Cooker Jambalaya"]], 6: [["p121", "Super Slow Sloppy Joes"], ["ing", "Use ground bison"]], 7: [["p004", "Tamale Pie"]] } },
+  m04: { v: 1, items: { 1: [["p036", "Sweet Asian Beef Stir-Fry"], ["ing", "Serve over rice"]],
+    2: [["p001", "Honey-Dijon Turkey Cutlets"], ["p026", "Roasted Red Potatoes"], ["p014", "Garlic Parmesan Roasted Asparagus"]],
+    3: [["p031", "Chicken Noodle Casserole"]], 4: [["p047", "Marinated Pork Chops"], ["p011", "Baked Sweet Potatoes"], ["p013", "Steamed Brussels Sprouts"]],
+    5: [["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese, Frozen fish patties"]], 6: [["p270", "Doritos Taco Salad"]], 7: [["p032", "3 Bean Chili"]] } },
+  m07: { v: 1, items: { 1: [["p035", "Smothered Steak & Onions"], ["ing", "Rice"], ["ing", "Peas"]],
+    2: [["p094", "CREAMY PESTO TURKEY"], ["ing", "Bisquits"]], 3: [["p074", "GREEN-CHILE CHICKEN ENCHILADA CASSEROLE"], ["ing", "Use corn tortillas"]],
+    4: [["p092", "LEMON GARLIC PORK TENDERLOIN"], ["ing", "Pinto beans"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
+    5: [["p022", "Air Fried Catfish Strips"], ["p025", "Baked Sweet Potato Fries"], ["ing", "String beans"]],
+    6: [["p188", "Crock Pot Cheeseburger Soup"], ["ing", "Use potatoes instead of turnips"]], 7: [["p164", "Slow Cooker Lasagna"]] } },
+  m09: { v: 1, items: { 1: [["p150", "Easy & Delicious Slow Cooker Shepherd's Pie"]],
+    2: [["p137", "Mongolian Glazed Meatballs"], ["p244", "Homemade Garlic Knots"], ["ing", "Brussel Sprouts"]],
+    3: [["p239", "Southern-Style Chicken & Sausage"], ["p011", "Baked Sweet Potatoes"]],
+    4: [["p128", "Italian Sausage with Roasted Veggies"], ["ing", "White (cannellini) beans"]], 5: [["p263", "Shrimp Fried Rice"]],
+    6: [["p298", "Homemade Hamburger Helper Recipe"]], 7: [["p002", "Venison Nachos"]] } },
+  m10: { v: 1, items: { 1: [["p237", "Asian Beef Stew"], ["ing", "Serve over rice"]],
+    2: [["p289", "Chipotle-Style Power Bowl (Magnesium & Fiber Boosted)"], ["ing", "Use roasted sweet potatoes instead of cauliflower rice"]],
+    3: [["p140", "Tuscan Chicken Mac And Cheese (ONE POT, STOVE TOP)"]],
+    4: [["p078", "BARBECUE PORK RIBS"], ["ing", "Baked beans"], ["p223", "Copycat KFC Green Beans Recipe"]],
+    5: [["ing", "Fried fish"], ["ing", "Jiffy Cornbread"], ["p161", "Root Vegetable Fries"]],
+    6: [["p174", "Sloppy Joe Tater Tot Casserole"]], 7: [["p271", "Del Taco’s Macho Combo Burrito Recipe"]] } }
 };
 let menusFixed = false;
 async function applyMenuFixes(menus) {
