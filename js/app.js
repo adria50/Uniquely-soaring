@@ -2392,8 +2392,8 @@ let kRecipes = null;           // all recipes, loaded once
 let kSub = "recipes";          // Cook: recipes | queue | freezer
 let kCourse = "all", kSearch = "";
 
-// True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding
-const KIT_REMOVED = ["p081", "p114"];
+// True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding, double-batch Cracked Out Chicken Tater Tot Casserole
+const KIT_REMOVED = ["p081", "p114", "p173"];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
   const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
