@@ -2954,7 +2954,10 @@ const MONTH3 = [
 ];
 // One-day menu changes (each runs once, tracked by dayFix_<key>). Only that day is replaced.
 const DAY_FIX = {
-  m04d5: { id: "m04", day: 5, items: [["p171", "Beer Battered Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] }
+  m04d5: { id: "m04", day: 5, items: [["p171", "Beer Battered Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
+  m10d2: { id: "m10", day: 2, items: [["ing", "Fried turkey cutlets (recipe to add)"], ["p011", "Baked Sweet Potatoes"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]] },
+  m13d2: { id: "m13", day: 2, items: [["p294", "Turkey Broccoli Ranch Bake"], ["ing", "Potatoes (on the side)"]] },
+  m14d2: { id: "m14", day: 2, items: [["p040", "Sausage & Peppers"], ["ing", "Rice"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
