@@ -418,6 +418,9 @@ function renderTodo(client, path) {
 // "Send reply" sends the suggested reply from 3weissburgs, through a small Google script in that account.
 const SEND_URL = "https://script.google.com/macros/s/AKfycbxYHEgLqLQNTKR3NxUurXgJgwAAZflg65JndDRQxdeVCWwikYAFppoV1JD-79tBJaAt/exec";
 const SENDERS = { "adriaweissburg@gmail.com": "*", "dlipscomb.soaring@gmail.com": "EzW", "ujourni.soaring@gmail.com": "AW" };
+// Supervisors with their own helper send FROM their Soaring Gmail (3weissburgs CC'd). Paste each Web app link here.
+const OWN_SEND = { "dlipscomb.soaring@gmail.com": "", "ujourni.soaring@gmail.com": "" };
+const ownSendUrl = () => OWN_SEND[String((me.user && me.user.email) || "").toLowerCase()] || "";
 function canSend(cid) {
   const s = SENDERS[String((me.user && me.user.email) || "").toLowerCase()];
   return !!SEND_URL && (me.admin || (!!s && (s === "*" || s === cid)));
@@ -453,11 +456,13 @@ document.addEventListener("click", async (ev) => {
   if (/\[[^\]]*\]/.test(text)) { msg.textContent = "Fill in the [blanks] first."; return; }
   const ref = doc(db, "clients", cid, "todos", id);
   const t = (await getDoc(ref)).data() || {}; const e = t.email || {};
-  if (!confirm(`Send this reply to ${e.from || "them"} from the kids' email (3weissburgs)?`)) return;
+  const own = ownSendUrl();
+  if (!confirm(own ? `Send this reply to ${e.from || "them"} from your Soaring email (${me.user.email}), with 3weissburgs CC'd?`
+    : `Send this reply to ${e.from || "them"} from the kids' email (3weissburgs)?`)) return;
   b.disabled = true; msg.textContent = "Sending…";
   try {
     const idToken = await auth.currentUser.getIdToken();
-    const r = await fetch(SEND_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    const r = await fetch(own || SEND_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ idToken, child: cid, subject: e.subject || "", from: e.from || "", msgId: e.msgId || "", reply: text }) });
     const res = await r.json();
     if (!res.ok) { msg.textContent = res.error || "Couldn't send. Try again."; b.disabled = false; return; }
