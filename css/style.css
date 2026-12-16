@@ -556,3 +556,10 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 #k-psearch { width: 100%; font: inherit; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 8px; }
 .k-prow { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 4px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
 .k-prow span:first-child { font-weight: 600; }
+
+/* Kitchen · Plan: the ＋ menu */
+.k-pop { position: absolute; z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 24px rgba(38, 35, 28, .18); padding: 6px; min-width: 210px; display: flex; flex-direction: column; }
+.k-pop button { background: none; border: 0; font: inherit; font-weight: 600; color: var(--ink); text-align: left; padding: 12px 14px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.k-pop button:not([disabled]):active { background: var(--line); }
+.k-pop button[disabled] { opacity: .45; cursor: default; }
+.k-soon { font-size: .75rem; font-weight: 600; }

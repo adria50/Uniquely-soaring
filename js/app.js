@@ -2672,8 +2672,32 @@ function drawDays() {
     </div>`;
   }
   $("k-days").innerHTML = html;
-  $("k-days").querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => planPicker(b.dataset.add)));
+  $("k-days").querySelectorAll("[data-add]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); plusMenu(b); }));
   $("k-days").querySelectorAll(".k-meal").forEach((a) => (a.oncontextmenu = (e) => e.preventDefault()));
+}
+
+// The small menu that opens from a day's ＋ (like Plan to Eat)
+const PLUS_ITEMS = [["recipe", "Plan recipe"], ["ingredients", "Ingredients"], ["notes", "Plan notes"], ["menu", "Plan menu"], ["queue", "Plan from queue"], ["frozen", "Plan frozen meal"]];
+function plusMenu(btn) {
+  const open = document.querySelector(".k-pop");
+  if (open) { const same = open.dataset.day === btn.dataset.add; open.remove(); if (same) return; }
+  const day = btn.dataset.add;
+  const pop = document.createElement("div");
+  pop.className = "k-pop"; pop.dataset.day = day; pop.setAttribute("role", "menu");
+  pop.innerHTML = PLUS_ITEMS.map(([k, l]) => k === "recipe"
+    ? `<button type="button" role="menuitem" data-pk="${k}">${l}</button>`
+    : `<button type="button" role="menuitem" data-pk="${k}" disabled>${l}<span class="k-soon">soon</span></button>`).join("");
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let top = r.bottom + window.scrollY + 4;
+  if (r.bottom + h + 8 > window.innerHeight) top = r.top + window.scrollY - h - 4;
+  pop.style.top = top + "px";
+  pop.style.left = Math.max(8, r.right + window.scrollX - w) + "px";
+  const close = () => { pop.remove(); document.removeEventListener("click", outside, true); window.removeEventListener("hashchange", close); };
+  const outside = (e) => { if (!pop.contains(e.target) && e.target !== btn) close(); };
+  setTimeout(() => document.addEventListener("click", outside, true), 0);
+  window.addEventListener("hashchange", close);
+  pop.querySelector('[data-pk="recipe"]').onclick = () => { close(); planPicker(day); };
 }
 
 // Pick recipes for a day, and change or remove what's already on it
