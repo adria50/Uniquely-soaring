@@ -2929,6 +2929,44 @@ async function applyMenuFixes(menus) {
   if (n) await b.commit();
 }
 
+// Month 3 dinner menus (saved Dec 16, 2026). Fills only days that are still empty, so nothing she's entered gets overwritten.
+// "still open" / "TBD" lines are ideas not decided yet. Weekend one-pots wait in their own menu until they're placed.
+const WK_SAT = ["ing", "Bison one-pot: to place (see Month 3 Weekend one-pots)"];
+const WK_SUN = ["ing", "Venison one-pot: to place (see Month 3 Weekend one-pots)"];
+const MONTH3 = [
+  ["m11", "Month 3, Week 1", 7, 10, { 1: [["p091", "GARLIC BUTTER-BASTED RIB-EYE"], ["ing", "Sweet potatoes"], ["ing", "Side veg: TBD (idea: roasted asparagus)"]],
+    2: [["p189", "20-Minute, One-Pan Fajita Pasta"]], 3: [["ing", "Chicken: still open (idea: TikTok Chicken Cobbler)"]],
+    4: [["ing", "Fried Pork Chops (recipe to add)"], ["p018", "Rustic Garlic Mashed Potatoes"], ["p013", "Steamed Brussels Sprouts"]],
+    5: [["p241", "Seafood Gumbo"], ["ing", "Rice"]], 6: [WK_SAT], 7: [WK_SUN] }],
+  ["m13", "Month 3, Week 2", 7, 10.5, { 1: [["p082", "BEEF AND BROCCOLI STIR-FRY"], ["ing", "Rice"]], 2: [["p294", "Turkey Broccoli Ranch Bake"], ["ing", "Potatoes"]],
+    3: [["ing", "Chicken: still open (idea: Chicken Paprikash)"]], 4: [["ing", "Pork: still open (idea: Pulled BBQ Pork Sandwich with coleslaw)"]],
+    5: [["p286", "Salmon Croquettes"], ["ing", "Grits"], ["ing", "Side veg: TBD (idea: collard greens)"]], 6: [WK_SAT], 7: [WK_SUN] }],
+  ["m12", "Month 3, Week 3", 7, 11, { 1: [["p291", "Twice‑Baked Birria Potato"]], 2: [["p052", "Turkey Cordon Blue Casserole"], ["ing", "Rice"], ["ing", "Side veg: TBD (idea: honey-glazed carrots)"]],
+    3: [["ing", "Chicken: still open (idea: Chicken Parmesan over polenta, roasted zucchini)"]], 4: [["ing", "Pork: still open (idea: Crockpot Toscana Soup with white beans)"]],
+    5: [["p060", "Coconut Shrimp"], ["ing", "Sweet potatoes"], ["ing", "Side veg: TBD (idea: sugar snap peas)"]], 6: [WK_SAT], 7: [WK_SUN] }],
+  ["m14", "Month 3, Week 4", 7, 11.5, { 1: [["p281", "Beef & Vegetable Pasta Bowl"]], 2: [["p049", "Turkey and Bacon Sausage Stir Fry"], ["ing", "Rice"]],
+    3: [["ing", "Chicken: still open (idea: Jamaican Jerk Chicken, fried plantains, garlicky spinach)"]], 4: [["ing", "Pork: still open (idea: Red Beans with cornbread)"]],
+    5: [["p070", "SESAME GINGER SALMON"], ["p026", "Roasted Red Potatoes"], ["ing", "Side veg: TBD (idea: bok choy)"]], 6: [WK_SAT], 7: [WK_SUN] }],
+  ["m15", "Month 3 Weekend one-pots (to place)", 1, 12, { 1: [
+    ["ing", "Set: Philly Cheesesteak Skillet (recipe to add)"], ["ing", "Set: American Goulash (recipe to add)"], ["ing", "Set: Unstuffed Cabbage Roll Skillet (recipe to add)"],
+    ["ing", "Pick, waiting on OK: Greek Orzo Skillet"], ["ing", "Pick, waiting on OK: Picadillo"], ["ing", "Pick, waiting on OK: Mexican Street Corn Skillet"],
+    ["ing", "Pick, waiting on OK: Cowboy Cornbread Skillet"], ["ing", "Pick, waiting on OK: Gnocchi Skillet (no mushrooms)"]] }]
+];
+let month3Done = false;
+async function fillMonth3(menus) {
+  if (month3Done) return; month3Done = true;
+  const b = writeBatch(db); let n = 0;
+  MONTH3.forEach(([id, name, days, order, items]) => {
+    const m = menus.find((x) => x.id === id), seeded = seedItems(items);
+    if (!m) { b.set(doc(db, "clients", KIT, "menus", id), { name, days, order, items: seeded, updatedAt: serverTimestamp() }); n++; return; }
+    const upd = {};
+    if ((m.days || 0) < days) upd.days = days;
+    Object.entries(seeded).forEach(([d, list]) => { const cur = (m.items || {})[d]; if (!cur || !cur.length) upd["items." + d] = list; });
+    if (Object.keys(upd).length) { upd.updatedAt = serverTimestamp(); b.update(doc(db, "clients", KIT, "menus", id), upd); n++; }
+  });
+  if (n) await b.commit();
+}
+
 function kitchenMenus() {
   const page = $("page");
   page.innerHTML = viewSwitch() + `<div id="k-mlist"><p class="muted">Loading…</p></div>
@@ -2939,7 +2977,7 @@ function kitchenMenus() {
   unsub = onSnapshot(collection(db, "clients", KIT, "menus"), async (snap) => {
     if (snap.empty && me.admin && !seeded) { seeded = true; try { await seedMenus(); } catch (e) { $("k-mlist").innerHTML = `<div class="card"><p class="error">Couldn't set up your menus${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; } return; }
     kMenus = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name));
-    if (me.admin) fillEmptyMenus(kMenus).then(() => applyMenuFixes(kMenus)).catch(() => {});
+    if (me.admin) fillEmptyMenus(kMenus).then(() => applyMenuFixes(kMenus)).then(() => fillMonth3(kMenus)).catch(() => {});
     $("k-mlist").innerHTML = kMenus.length ? `<div class="card k-menus">${kMenus.map((m) => `<button type="button" class="k-mrow" data-mid="${esc(m.id)}">
         <span><b>${esc(m.name)}</b><span class="muted small">${m.days} Day${m.days === 1 ? "" : "s"} <span class="k-badge ${mealClass(menuMeal(m))}">${menuCount(m)}</span></span></span>
         <span aria-hidden="true">›</span></button>`).join("")}</div>` : `<div class="card"><p class="muted">No saved menus yet.</p></div>`;
