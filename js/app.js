@@ -2407,7 +2407,7 @@ let kSub = "recipes";          // Cook: recipes | queue | freezer
 let kCourse = "all", kSearch = "";
 
 // True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding, double-batch Cracked Out Chicken Tater Tot Casserole
-const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127"];
+const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127", "p038", "p050", "p154", "p037", "p117", "p074"];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
   const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
@@ -2901,8 +2901,8 @@ const MENU_FIX = {
     2: [["p001", "Honey-Dijon Turkey Cutlets"], ["p026", "Roasted Red Potatoes"], ["p014", "Garlic Parmesan Roasted Asparagus"]],
     3: [["p031", "Chicken Noodle Casserole"]], 4: [["p047", "Marinated Pork Chops"], ["p011", "Baked Sweet Potatoes"], ["p013", "Steamed Brussels Sprouts"]],
     5: [["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese, Frozen fish patties"]], 6: [["p270", "Doritos Taco Salad"]], 7: [["p032", "3 Bean Chili"]] } },
-  m07: { v: 1, items: { 1: [["p035", "Smothered Steak & Onions"], ["ing", "Rice"], ["ing", "Peas"]],
-    2: [["p094", "CREAMY PESTO TURKEY"], ["ing", "Bisquits"]], 3: [["p074", "GREEN-CHILE CHICKEN ENCHILADA CASSEROLE"], ["ing", "Use corn tortillas"]],
+  m07: { v: 2, items: { 1: [["p035", "Smothered Steak & Onions"], ["ing", "Rice"], ["ing", "Peas"]],
+    2: [["p094", "CREAMY PESTO TURKEY"], ["ing", "Bisquits"]], 3: [["p103", "Gluten-Free Chicken Enchilada Casserole (with Turkey or Beef Option)"]],
     4: [["p092", "LEMON GARLIC PORK TENDERLOIN"], ["ing", "Pinto beans"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]],
     5: [["p022", "Air Fried Catfish Strips"], ["p025", "Baked Sweet Potato Fries"], ["ing", "String beans"]],
     6: [["p188", "Crock Pot Cheeseburger Soup"], ["ing", "Use potatoes instead of turnips"]], 7: [["p164", "Slow Cooker Lasagna"]] } },
