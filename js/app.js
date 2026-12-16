@@ -2389,10 +2389,13 @@ let kRecipes = null;           // all recipes, loaded once
 let kSub = "recipes";          // Cook: recipes | queue | freezer
 let kCourse = "all", kSearch = "";
 
+// True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding
+const KIT_REMOVED = ["p081", "p114"];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
   const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
-  kRecipes = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+  if (me.admin) { const gone = snap.docs.filter((d) => KIT_REMOVED.includes(d.id)); for (const d of gone) await deleteDoc(d.ref || doc(db, "clients", KIT, "recipes", d.id)).catch(() => {}); }
+  kRecipes = snap.docs.filter((d) => !KIT_REMOVED.includes(d.id)).map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
   return kRecipes;
 }
 
@@ -2481,7 +2484,7 @@ async function importPlanToEat() {
   try {
     const have = await getDocs(collection(db, "clients", KIT, "recipes"));
     if (!have.empty) { msg.textContent = "They're already here."; kRecipes = null; return kitchenCook(); }
-    const data = await (await fetch("kitchen/plantoeat-recipes.json?v=1", { cache: "no-store" })).json();
+    const data = await (await fetch("kitchen/plantoeat-recipes.json?v=2", { cache: "no-store" })).json();
     const recs = data.recipes || [];
     await setDoc(doc(db, "clients", KIT), { label: "Kitchen", updatedAt: serverTimestamp() }, { merge: true });
     for (let i = 0; i < recs.length; i += 400) {
