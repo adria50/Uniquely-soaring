@@ -2426,7 +2426,15 @@ const KIT_ADD = [
       "4 cups chicken broth", "1 Parmesan rind (optional)", "1 bay leaf", "1/3 cup sun-dried tomatoes, chopped", "1/2 cup grated Parmesan, plus more for topping",
       "1 cup heavy cream", "4 cups fresh spinach (or other greens)", "Juice of 1/2 lemon", "Sea salt and black pepper to taste", "Red pepper flakes for topping (optional)"],
     directions: "Heat the oil in a big pot. Cook the onion, carrots and celery with the Italian seasoning until soft.\nAdd the ground venison with the fennel and smoked paprika. Brown it, breaking it up.\nStir in the garlic, then the tomato paste, and cook 1 minute.\nPour in the wine (or a splash of broth) and scrape up the bottom of the pot.\nAdd the beans, broth, Parmesan rind and bay leaf. Cover and simmer about 20 minutes.\nTake out the rind and bay leaf. Stir in the sun-dried tomatoes, grated Parmesan and cream.\nStir in the spinach until it wilts, then the lemon juice. Season with sea salt and pepper.\nTop with Parmesan and red pepper flakes if you like.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
-    source: "TikTok @score778 / Black Foodie Finder (white bean soup), made with ground venison", photo: "", from: "Claude" }
+    source: "TikTok @score778 / Black Foodie Finder (white bean soup), made with ground venison", photo: "", from: "Claude" },
+  { id: "a004", title: "Enchilada Tamale Pie", course: "Main", servings: 8, prep: 15, cook: 55,
+    ingredients: ["Cornbread mix (instead of Jiffy, which has lard): 2/3 cup cornmeal, 1/2 cup unbleached all-purpose flour, 2 tbsp allulose, 1 tbsp baking powder, 1/2 tsp sea salt",
+      "1 can (14.75 oz) cream-style corn (check the label for plain salt)", "1/2 cup sour cream", "1 egg", "4 tbsp butter, melted",
+      "1 1/2 lbs ground bison", "Taco seasoning (instead of McCormick): 1 tbsp chili powder, 1 1/2 tsp cumin, 1 tsp paprika, 1/2 tsp garlic powder, 1/2 tsp onion powder, 1/2 tsp oregano, 1 tsp sea salt, 1/4 tsp black pepper",
+      "1 large can (19 oz) mild red enchilada sauce (check the label for natural flavors and citric acid)", "2 cups shredded cheddar and Monterey Jack cheese",
+      "For topping: sour cream and pico de gallo"],
+    directions: "Heat the oven to 400°F and grease a 9x13 glass baking dish.\nIn a big bowl, stir together the cornmeal, flour, allulose, baking powder and sea salt. Add the cream-style corn, sour cream, egg and melted butter and mix well.\nSpread it in the dish and bake 30 to 35 minutes until golden.\nMeanwhile, brown the ground bison in a skillet and drain it. Stir in the taco seasoning and half the enchilada sauce. Cover and simmer 5 minutes.\nTake the cornbread out and turn the oven down to 350°F. Poke holes all over the cornbread with a fork.\nPour the rest of the enchilada sauce over the cornbread, then spread the meat on top and cover it with the cheese.\nBake uncovered at 350°F about 20 minutes until the cheese is melted and bubbly.\nCut into squares and top with sour cream and pico de gallo.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
+    source: "TikTok @low_kei__ (enchilada tamale pie), made Naturalite with ground bison", photo: "", from: "Claude" }
 ];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
@@ -3031,6 +3039,7 @@ const DAY_FIX = {
   m04d5d: { id: "m04", day: 5, items: [["a001", "Naturalite Fried Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m11d7b: { id: "m11", day: 7, items: [["a002", "Dad's Calico Beans"]] },
   m12d7d: { id: "m12", day: 7, items: [["a003", "Creamy White Bean Soup"]] },
+  m13d6b: { id: "m13", day: 6, items: [["a004", "Enchilada Tamale Pie"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
