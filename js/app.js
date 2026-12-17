@@ -2964,7 +2964,9 @@ const DAY_FIX = {
   m14d3: { id: "m14", day: 3, items: [["p077", "CHICKEN PARMESAN"], ["ing", "Polenta"], ["ing", "Side veg: TBD (idea: roasted zucchini)"]] },
   m13d4: { id: "m13", day: 4, items: [["p212", "Pulled BBQ Pork Sandwich"], ["p247", "Baked Parmesan Zucchini Chips"]] },
   m12d4: { id: "m12", day: 4, items: [["p228", "Red Beans and Rice"]] },
-  m12d2: { id: "m12", day: 2, items: [["p052", "Turkey Cordon Blue Casserole"], ["p182", "Garlic Parmesan Orzo"], ["ing", "Side veg: TBD (idea: honey-glazed carrots)"]] }
+  m12d2: { id: "m12", day: 2, items: [["p052", "Turkey Cordon Blue Casserole"], ["p182", "Garlic Parmesan Orzo"], ["ing", "Side veg: TBD (idea: honey-glazed carrots)"]] },
+  m14d4: { id: "m14", day: 4, items: [["p019", "Crockpot Toscana Soup"]] },
+  m14d5: { id: "m14", day: 5, items: [["p070", "SESAME GINGER SALMON"], ["p025", "Baked Sweet Potato Fries"], ["ing", "Side veg: TBD (idea: bok choy)"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
