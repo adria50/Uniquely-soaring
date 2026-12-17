@@ -619,3 +619,12 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .s-tog { display: flex !important; align-items: center; gap: 10px; font-weight: 600; }
 .s-tog input { width: 22px !important; height: 22px; padding: 0 !important; }
 @media (min-width: 700px) { .s-cols { columns: 2; column-gap: 12px; } }
+.s-ranges { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.s-ranges .day { cursor: pointer; flex: 1; }
+.s-what { text-align: center; margin: 4px 0 8px; }
+.s-custom { display: flex; gap: 10px; padding: 10px 12px; margin-bottom: 6px; }
+.s-custom label { flex: 1; font-weight: 600; font-size: .9rem; }
+.s-custom input { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.s-uses { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.s-use { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--ink); text-decoration: none; }
+.s-gonebtn { display: block; margin: 14px auto 8px; }
