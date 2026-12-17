@@ -2419,7 +2419,14 @@ const KIT_ADD = [
     ingredients: ["1 lb turkey bacon", "1 tbsp oil (turkey bacon doesn't leave much grease)", "1 lb ground venison", "1 onion, diced", "1 can pork-free baked beans, undrained",
       "1 can pinto beans, drained", "1 can great northern beans, drained (or kidney or lima beans)", "1/3 cup Swerve brown", "3/4 cup ketchup", "2 tbsp mustard", "2 tbsp vinegar (Dad's secret ingredient)", "1 tsp sea salt"],
     directions: "Fry the turkey bacon until crispy. Take it out, crumble it and set it aside.\nAdd the oil to the same pan. Brown the ground venison with the onion.\nStir in the baked beans with their sauce, then the drained pinto and great northern beans.\nStir in the Swerve brown, ketchup, mustard, vinegar and sea salt, then the crumbled bacon.\nSimmer on low, stirring now and then, about 30 minutes until thick (or bake in a covered dish at 350°F about 40 minutes).\nThe screenshot cut off after step 4, so the last steps are filled in; adjust if the video shows something different.",
-    source: "TikTok The.Flavorful.Fork (Dad's Calico Beans), made Naturalite", photo: "", from: "Claude" }
+    source: "TikTok The.Flavorful.Fork (Dad's Calico Beans), made Naturalite", photo: "", from: "Claude" },
+  { id: "a003", title: "Creamy White Bean Soup", course: "Main", servings: 8, prep: 15, cook: 40,
+    ingredients: ["1 tbsp olive oil", "1 lb ground venison", "1 tsp fennel seed and 1/2 tsp smoked paprika (gives the venison an Italian sausage taste)", "1 onion, diced", "2 carrots, diced", "2 celery stalks, diced",
+      "1 tbsp Italian seasoning", "4 cloves garlic, minced", "2 tbsp tomato paste", "1/2 cup white wine (optional; or more broth)", "2 cans great northern or cannellini beans, drained",
+      "4 cups chicken broth", "1 Parmesan rind (optional)", "1 bay leaf", "1/3 cup sun-dried tomatoes, chopped", "1/2 cup grated Parmesan, plus more for topping",
+      "1 cup heavy cream", "4 cups fresh spinach (or other greens)", "Juice of 1/2 lemon", "Sea salt and black pepper to taste", "Red pepper flakes for topping (optional)"],
+    directions: "Heat the oil in a big pot. Cook the onion, carrots and celery with the Italian seasoning until soft.\nAdd the ground venison with the fennel and smoked paprika. Brown it, breaking it up.\nStir in the garlic, then the tomato paste, and cook 1 minute.\nPour in the wine (or a splash of broth) and scrape up the bottom of the pot.\nAdd the beans, broth, Parmesan rind and bay leaf. Cover and simmer about 20 minutes.\nTake out the rind and bay leaf. Stir in the sun-dried tomatoes, grated Parmesan and cream.\nStir in the spinach until it wilts, then the lemon juice. Season with sea salt and pepper.\nTop with Parmesan and red pepper flakes if you like.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
+    source: "TikTok @score778 / Black Foodie Finder (white bean soup), made with ground venison", photo: "", from: "Claude" }
 ];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
@@ -3023,6 +3030,7 @@ const DAY_FIX = {
   m04d5c: { id: "m04", day: 5, items: [["ing", "Naturalite Fried Fish (recipe to add: just the fish from her TikTok fish sandwich video, panko and flour coating)"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m04d5d: { id: "m04", day: 5, items: [["a001", "Naturalite Fried Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m11d7b: { id: "m11", day: 7, items: [["a002", "Dad's Calico Beans"]] },
+  m12d7d: { id: "m12", day: 7, items: [["a003", "Creamy White Bean Soup"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
