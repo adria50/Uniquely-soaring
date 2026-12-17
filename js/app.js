@@ -2532,15 +2532,15 @@ function shopShows(l) {
   if (l.mine && !l.bulk) return true;            // things you typed in always show on weekly lists
   return g === "fresh" || (kAdd[g] === true);
 }
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const kAddDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 function rangeDays() {
   const t = new Date(); t.setHours(12, 0, 0, 0);
   if (kRange === "today") return [ymd(t)];
-  if (kRange === "tomorrow") return [ymd(addDays(t, 1))];
-  if (kRange === "week") return [...Array(7)].map((_, i) => ymd(addDays(t, i)));
+  if (kRange === "tomorrow") return [ymd(kAddDays(t, 1))];
+  if (kRange === "week") return [...Array(7)].map((_, i) => ymd(kAddDays(t, i)));
   if (kRange === "custom") {
     if (!kFrom) kFrom = ymd(t); if (!kTo || kTo < kFrom) kTo = kFrom;
-    const out = []; for (let d = new Date(kFrom + "T12:00:00"); ymd(d) <= kTo && out.length < 62; d = addDays(d, 1)) out.push(ymd(d));
+    const out = []; for (let d = new Date(kFrom + "T12:00:00"); ymd(d) <= kTo && out.length < 62; d = kAddDays(d, 1)) out.push(ymd(d));
     return out;
   }
   return [];
