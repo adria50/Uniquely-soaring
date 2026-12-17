@@ -2987,7 +2987,11 @@ const DAY_FIX = {
     ["ing", "Still open: Wk 1 Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sun"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] },
   m13d6: { id: "m13", day: 6, items: [["ing", "Enchilada Tamale Pie (recipe to add, from her TikTok video), ground bison"]] },
   m15d1d: { id: "m15", day: 1, items: [["ing", "Placed: Ole Fiesta Casserole (Wk 1 Sat), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Cheeseburger Wraps (Wk 4 Sat)"],
-    ["ing", "Still open: Wk 1 Sun, Wk 3 Sun, Wk 4 Sun (venison; grits or beans)"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] }
+    ["ing", "Still open: Wk 1 Sun, Wk 3 Sun, Wk 4 Sun (venison; grits or beans)"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] },
+  m11d7: { id: "m11", day: 7, items: [["ing", "Calico Beans (recipe to add: Dad's Calico Beans, The.Flavorful.Fork), ground venison; turkey bacon and pork-free baked beans"]] },
+  m12d7: { id: "m12", day: 7, items: [["ing", "Unstuffed Cabbage Roll Skillet (recipe to add), ground venison, white beans instead of rice"]] },
+  m14d7: { id: "m14", day: 7, items: [["ing", "Stuffed Pepper Skillet (recipe to add), ground venison, black beans instead of rice"]] },
+  m15d1e: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed. Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Unstuffed Cabbage Roll Skillet, Stuffed Pepper Skillet"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
