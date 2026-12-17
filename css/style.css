@@ -628,3 +628,9 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .s-uses { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
 .s-use { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--ink); text-decoration: none; }
 .s-gonebtn { display: block; margin: 14px auto 8px; }
+.s-adds { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 0 0 10px; }
+.s-addchip { font: inherit; font-size: .88rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px dashed #cfc7b6; background: var(--card); color: var(--muted); cursor: pointer; }
+.s-addchip[aria-pressed="true"] { border-style: solid; border-color: var(--ok); color: var(--ok); background: #eef7f0; }
+.s-sec h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.s-switch { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-size: .85rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.s-switch input { width: 20px; height: 20px; }

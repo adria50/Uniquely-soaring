@@ -2520,6 +2520,18 @@ let kShop = { items: {}, checked: {}, over: {} };
 // Date choices. Checks are kept by item, so they carry over when this changes.
 const SHOP_RANGES = [["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "This Week"], ["custom", "Custom"], ["bulk", "Bulk"]];
 let kRange = "week", kFrom = "", kTo = "", kMeals = [], kMealsFor = "", kShowGone = false;
+// Step 4: what each date choice shows. Bulk = pantry, freezer and meat for 3 months. Weekly = fresh things, with switches to add the rest back.
+const SHOP_FRESH = ["Produce", "Deli", "Dairy & Eggs", "Bread & Bakery"];
+const shopGroup = (l) => l.bulk ? "bulk" : SHOP_FRESH.includes(l.sec) ? "fresh" : l.sec === "Meat & Seafood" ? "meat" : l.sec === "Frozen" ? "freezer" : "pantry";
+let kAdd = { pantry: false, freezer: false, meat: false }, kDouble = false;
+try { const v = JSON.parse(localStorage.getItem("us-shop-switches") || "{}"); kAdd = { ...kAdd, ...(v.add || {}) }; kDouble = !!v.double; } catch (e) {}
+const saveSwitches = () => { try { localStorage.setItem("us-shop-switches", JSON.stringify({ add: kAdd, double: kDouble })); } catch (e) {} };
+function shopShows(l) {
+  const g = shopGroup(l);
+  if (kRange === "bulk") return g !== "fresh";
+  if (l.mine && !l.bulk) return true;            // things you typed in always show on weekly lists
+  return g === "fresh" || (kAdd[g] === true);
+}
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 function rangeDays() {
   const t = new Date(); t.setHours(12, 0, 0, 0);
@@ -2582,6 +2594,7 @@ function shopParse(raw) {
   while (/^(med|medium|large|small|chopped|diced|minced|peeled|sliced|fresh|boneless|skinless|shredded)\.?\s+/i.test(name)) name = name.replace(/^\S+\s+/, "");
   if (/^garlic( cloves?)?$/i.test(name)) { name = "Garlic"; if (unit === "" && qty) unit = "clove"; }
   if (!name || /^(water|ice)\b/i.test(name) || /^(cold|warm|hot) water$/i.test(name)) return [];
+  if (/\bolives?\b/i.test(name) && !/\boil\b/i.test(name)) return []; // Adria always leaves out olives
   let key = name.toLowerCase();
   if (/\bsalt\b/.test(key) && !/salted|unsalted/.test(key)) { key = "sea salt"; name = "Sea salt"; qty = 0; unit = ""; }
   else if (/black pepper|^pepper$/.test(key)) { key = "black pepper"; name = "Black pepper"; qty = 0; unit = ""; }
@@ -2701,7 +2714,10 @@ function shopLines(withGone) {
   })));
   const fromPlan = Object.values(merged).map((g) => {
     const o = kShop.over[g.id] || {};
-    const cv = shopConvert(g.name, g.by);
+    let cv = shopConvert(g.name, g.by);
+    if (kRange === "bulk" && kDouble && (o.sec || shopGuess(cv.name)) === "Meat & Seafood") {
+      const dbl = {}; Object.entries(g.by).forEach(([u, q]) => (dbl[u] = q * 2)); cv = shopConvert(g.name, dbl);
+    }
     return { ...g, auto: cv.amt, amt: o.amt ?? cv.amt, name: o.name || cv.name, sec: o.sec || shopGuess(cv.name), store: o.store || "", bulk: !!o.bulk, gone: !!o.hide };
   });
   const regularsOk = kRange === "week" || kRange === "custom";
@@ -2717,10 +2733,11 @@ async function drawShop() {
   const focused = document.activeElement && document.activeElement.id === "k-addin";
   const typed = focused ? document.activeElement.value : "";
   const all = shopLines();
-  const stores = [...new Set(all.map((l) => l.store).filter(Boolean))].sort();
+  const stores = [...new Set(all.filter(shopShows).map((l) => l.store).filter(Boolean))].sort();
   if (kStore && !stores.includes(kStore)) kStore = "";
-  const here = all.filter((l) => (l.store || "") === kStore);
-  const left = all.filter((l) => !kShop.checked[l.key]).length;
+  const shown = all.filter(shopShows);
+  const here = shown.filter((l) => (l.store || "") === kStore);
+  const left = shown.filter((l) => !kShop.checked[l.key]).length;
   const row = (l) => {
     const on = !!kShop.checked[l.key];
     return `<div class="s-row${on ? " is-done" : ""}">
@@ -2732,7 +2749,9 @@ async function drawShop() {
   const open = here.filter((l) => !kShop.checked[l.key]), done = here.filter((l) => kShop.checked[l.key]);
   const secs = SHOP_SECS.map((s) => {
     const ls = open.filter((l) => (SHOP_SECS.includes(l.sec) ? l.sec : "Pantry") === s).sort((a, b) => a.name.localeCompare(b.name));
-    return ls.length ? `<section class="card s-sec"><h3>${s}</h3>${ls.map(row).join("")}</section>` : "";
+    const dbl = kRange === "bulk" && s === "Meat & Seafood"
+      ? `<label class="s-switch"><input type="checkbox" id="k-double"${kDouble ? " checked" : ""}> Double for 6 months</label>` : "";
+    return ls.length ? `<section class="card s-sec"><h3>${s}${dbl}</h3>${ls.map(row).join("")}</section>` : "";
   }).join("");
   const gone = shopLines(true);
   box.innerHTML = shopBar() + `<div class="s-top"><b class="s-left">${left === 0 ? "All done 🎉" : `${left} item${left === 1 ? "" : "s"} left`}</b></div>
@@ -2782,10 +2801,14 @@ function shopBar() {
   const what = kRange === "bulk" ? "The full Month 1 to Month 3 menu" : days.length === 1 ? fmt(days[0]) : `${fmt(days[0])} to ${fmt(days[days.length - 1])}`;
   return `<div class="days s-ranges">${SHOP_RANGES.map(([k, l]) => `<button type="button" class="day" data-range="${k}" aria-pressed="${kRange === k}">${l}</button>`).join("")}</div>
     ${kRange === "custom" ? `<div class="card s-custom"><label>From <input type="date" id="k-from" value="${kFrom}"></label><label>To <input type="date" id="k-to" value="${kTo}"></label></div>` : ""}
-    <p class="muted small s-what">${esc(what)}${kMealsFor ? ` · ${kMeals.length} meal${kMeals.length === 1 ? "" : "s"}` : ""}</p>`;
+    <p class="muted small s-what">${esc(what)}${kMealsFor ? ` · ${kMeals.length} meal${kMeals.length === 1 ? "" : "s"}` : ""}${kRange === "bulk" ? " · Pantry, Freezer and Meat" : " · Fresh things"}</p>
+    ${kRange === "bulk" ? "" : `<div class="s-adds">${[["pantry", "Pantry"], ["freezer", "Freezer"], ["meat", "Meat"]].map(([k, l]) =>
+      `<button type="button" class="s-addchip" data-addg="${k}" aria-pressed="${!!kAdd[k]}">${kAdd[k] ? "✓" : "＋"} ${l}</button>`).join("")}</div>`}`;
 }
 function wireBar() {
   document.querySelectorAll("[data-range]").forEach((b) => (b.onclick = () => { kRange = b.dataset.range; drawShop(); }));
+  document.querySelectorAll("[data-addg]").forEach((b) => (b.onclick = () => { kAdd[b.dataset.addg] = !kAdd[b.dataset.addg]; saveSwitches(); drawShop(); }));
+  const dbl = $("k-double"); if (dbl) dbl.onchange = () => { kDouble = dbl.checked; saveSwitches(); drawShop(); };
   const f = $("k-from"), t = $("k-to");
   if (f) f.onchange = () => { kFrom = f.value; drawShop(); };
   if (t) t.onchange = () => { kTo = t.value; drawShop(); };
