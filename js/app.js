@@ -3002,6 +3002,7 @@ const DAY_FIX = {
     ["ing", "SWAP NEEDED: Dee hates beer-battered fish. The new fried fish dinner must have no buns or bread (Sunday's pizza uses this week's bread)"]] },
   m14d7c: { id: "m14", day: 7, items: [["p032", "3 Bean Chili"], ["ing", "Use ground venison"]] },
   m12d7c: { id: "m12", day: 7, items: [["ing", "Creamy White Bean Soup (recipe to add, from her TikTok video), ground venison instead of sausage"]] },
+  m04d5c: { id: "m04", day: 5, items: [["ing", "Naturalite Fried Fish (recipe to add: just the fish from her TikTok fish sandwich video, panko and flour coating)"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
