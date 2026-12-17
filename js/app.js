@@ -2995,7 +2995,15 @@ const DAY_FIX = {
   m12d7b: { id: "m12", day: 7, items: [WK_SUN] },
   m14d7b: { id: "m14", day: 7, items: [WK_SUN] },
   m15d1f: { id: "m15", day: 1, items: [["ing", "Placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Cheeseburger Wraps (Wk 4 Sat)"],
-    ["ing", "Still open: Wk 3 Sun, Wk 4 Sun (venison, beans; no grits on weekends)"], ["ing", "Idea: creamy white bean soup from her TikTok video"]] }
+    ["ing", "Still open: Wk 3 Sun, Wk 4 Sun (venison, beans; no grits on weekends)"], ["ing", "Idea: creamy white bean soup from her TikTok video"]] },
+  // Dec 17, 2026 trade: tortilla pizza goes to Month 1 Wk 2 Sun; 3 Bean Chili moves to Month 3 Wk 4 Sun
+  m04d7: { id: "m04", day: 7, items: [["ing", "Tortilla Triangle Pizza (recipe to add, from her TikTok video), ground venison, flour tortillas"]] },
+  m04d5b: { id: "m04", day: 5, items: [["p171", "Beer Battered Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"],
+    ["ing", "SWAP NEEDED: Dee hates beer-battered fish. The new fried fish dinner must have no buns or bread (Sunday's pizza uses this week's bread)"]] },
+  m14d7c: { id: "m14", day: 7, items: [["p032", "3 Bean Chili"], ["ing", "Use ground venison"]] },
+  m12d7c: { id: "m12", day: 7, items: [["ing", "Creamy White Bean Soup (recipe to add, from her TikTok video), ground venison instead of sausage"]] },
+  m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
+    ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
