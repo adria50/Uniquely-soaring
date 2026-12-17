@@ -2414,7 +2414,12 @@ const KIT_ADD = [
     ingredients: ["4 white fish fillets (cod, pollock or similar), about 6 oz each", "1 tsp sea salt", "2 tsp seasoning blend (video used Genesis Blend; or garlic powder, onion powder, paprika and black pepper)",
       "1/2 cup unbleached all-purpose flour (video used Bob's Red Mill organic)", "2 eggs, beaten", "1 1/2 cups panko bread crumbs (check the label for plain salt)", "Oil for shallow frying, about 1/2 inch in the pan"],
     directions: "Pat the fish very dry with paper towels. Season both sides with sea salt and the seasoning blend.\nSet out three plates: flour, beaten egg, panko. Coat each fillet in flour, then egg, then press panko on all sides.\nHeat about 1/2 inch of oil in a cast iron skillet to 350°F.\nFry 3 to 4 minutes per side until deep golden and the fish flakes easily.\nDrain on a wire rack set over paper towels.\nFor Friday: serve on buns with tartar sauce and sliced cheddar.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
-    source: "TikTok @jabez_invests (Naturalite fish sandwich, fish part only)", photo: "", from: "Claude" }
+    source: "TikTok @jabez_invests (Naturalite fish sandwich, fish part only)", photo: "", from: "Claude" },
+  { id: "a002", title: "Dad's Calico Beans", course: "Main", servings: 8, prep: 10, cook: 40,
+    ingredients: ["1 lb turkey bacon", "1 tbsp oil (turkey bacon doesn't leave much grease)", "1 lb ground venison", "1 onion, diced", "1 can pork-free baked beans, undrained",
+      "1 can pinto beans, drained", "1 can great northern beans, drained (or kidney or lima beans)", "1/3 cup Swerve brown", "3/4 cup ketchup", "2 tbsp mustard", "2 tbsp vinegar (Dad's secret ingredient)", "1 tsp sea salt"],
+    directions: "Fry the turkey bacon until crispy. Take it out, crumble it and set it aside.\nAdd the oil to the same pan. Brown the ground venison with the onion.\nStir in the baked beans with their sauce, then the drained pinto and great northern beans.\nStir in the Swerve brown, ketchup, mustard, vinegar and sea salt, then the crumbled bacon.\nSimmer on low, stirring now and then, about 30 minutes until thick (or bake in a covered dish at 350°F about 40 minutes).\nThe screenshot cut off after step 4, so the last steps are filled in; adjust if the video shows something different.",
+    source: "TikTok The.Flavorful.Fork (Dad's Calico Beans), made Naturalite", photo: "", from: "Claude" }
 ];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
@@ -3017,6 +3022,7 @@ const DAY_FIX = {
   m12d7c: { id: "m12", day: 7, items: [["ing", "Creamy White Bean Soup (recipe to add, from her TikTok video), ground venison instead of sausage"]] },
   m04d5c: { id: "m04", day: 5, items: [["ing", "Naturalite Fried Fish (recipe to add: just the fish from her TikTok fish sandwich video, panko and flour coating)"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m04d5d: { id: "m04", day: 5, items: [["a001", "Naturalite Fried Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
+  m11d7b: { id: "m11", day: 7, items: [["a002", "Dad's Calico Beans"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
