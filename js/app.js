@@ -2498,11 +2498,11 @@ const SHOP_GUESS = [
   ["Frozen", /frozen|ice cream|tater tot/i],
   ["Pantry", /\bcan(ned|s)?\b|bread ?crumbs|panko|broth|stock\b|\bbeans?\b|\brice\b|pasta|noodle|macaroni|penne|spaghetti|orzo|couscous|farro|oats|chips|crackers|nuts|pistachio|almond|cashew|peanut butter|\boil\b|tomato paste|diced tomatoes|cream-style corn|cornbread mix|bouillon|olives/i],
   ["Bread & Bakery", /bread|\bbuns?\b|rolls?\b|tortilla|pita|bagel|hoagie|naan|biscuit|croissant|muffin|english muffin|bakery|donut/i],
-  ["Spices & Baking", /powder|seasoning|dried|sage|spice|cumin|paprika|oregano|basil|thyme|rosemary|cinnamon|nutmeg|bay lea|fennel|ground (ginger|mustard|cloves|black pepper)|pepper flakes|black pepper|white pepper|sea salt|\bsalt\b|flour|cornmeal|cornstarch|baking|yeast|vanilla|allulose|swerve|sugar|monk fruit|cocoa|chocolate chips/i],
+  ["Spices & Baking", /powder|seasoning|dried|\bsage\b|spice|cumin|paprika|oregano|basil|thyme|rosemary|cinnamon|nutmeg|bay lea|fennel|ground (ginger|mustard|cloves|black pepper)|pepper flakes|black pepper|white pepper|sea salt|\bsalt\b|flour|cornmeal|cornstarch|baking|yeast|vanilla|allulose|swerve|sugar|monk fruit|cocoa|chocolate chips/i],
   ["Sauces & Condiments", /sauce|ketchup|mustard|mayo|vinegar|aminos|worcestershire|dressing|salsa|relish|sriracha|pesto|honey|syrup|pico de gallo/i],
   ["Deli", /\bdeli\b|sliced turkey|salami|pepperoni|hot dog|rotisserie|lunch meat/i],
   ["Meat & Seafood", /\bground\b|beef|steak|bison|venison|turkey|chicken|pork|sausage|bacon|fish|salmon|shrimp|catfish|cod|tilapia|tuna|meatball/i],
-  ["Dairy & Eggs", /milk|cheese|cheddar|mozzarella|parmesan|provolone|butter|cream|\beggs?\b|yogurt/i],
+  ["Dairy & Eggs", /milk|cheese|ricotta|half.and.half|cheddar|mozzarella|parmesan|provolone|butter|cream|\beggs?\b|yogurt/i],
   ["Produce", /onion|garlic|potato|broccoli|spinach|lettuce|kale|tomato|pepper|carrot|celery|zucchini|squash|cucumber|lemon|lime|apple|avocado|cilantro|cabbage|asparagus|green beans|corn|berr|banana|grape|peach|pear|orange|mango|ginger|herb|mint|sprouts|cauliflower|salad|eggplant|turnip|radish|beet|leek|shallot/i]
 ];
 const shopGuess = (name) => (SHOP_GUESS.find(([, re]) => re.test(name)) || ["Pantry"])[0];
@@ -2568,6 +2568,7 @@ function shopParse(raw) {
   if (/:/.test(t)) t = t.slice(t.indexOf(":") + 1).trim();
   // "1 tsp sea salt and 1/2 tsp black pepper" → two lines
   const both = t.split(/\s+and\s+(?=\d)/i); if (both.length > 1) return both.flatMap(shopParse);
+  t = t.replace(/^juice of\s+/i, "");
   const m = t.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\.?\s+(.*)$/);
   let qty = 0, unit = "", name = t;
   if (m) {
@@ -2575,6 +2576,7 @@ function shopParse(raw) {
     const u = SHOP_UNIT.find(([re]) => re.test(m[2] || ""));
     if (u) unit = u[1]; else if (m[2] && !/^(large|small|medium|whole)$/i.test(m[2])) name = m[2] + " " + name;
   }
+  while (/^(med|medium|large|small|chopped|diced|minced|peeled|sliced|fresh|boneless|skinless|shredded)\.?,?\s+/i.test(name)) name = name.replace(/^\S+\s+/, "");
   name = name.split(",")[0].replace(/^of\s+/i, "").replace(/\s+(divided|plus more.*|or more.*)$/i, "").trim();
   if (!unit) { const u2 = name.match(/^(tbsp|tbs|tsp|cups?|lbs?|oz)\.?\s+(.*)$/i); if (u2) { unit = SHOP_UNIT.find(([re]) => re.test(u2[1]))[1]; name = u2[2]; } }
   while (/^(med|medium|large|small|chopped|diced|minced|peeled|sliced|fresh|boneless|skinless|shredded)\.?\s+/i.test(name)) name = name.replace(/^\S+\s+/, "");
@@ -2583,11 +2585,95 @@ function shopParse(raw) {
   let key = name.toLowerCase();
   if (/\bsalt\b/.test(key) && !/salted|unsalted/.test(key)) { key = "sea salt"; name = "Sea salt"; qty = 0; unit = ""; }
   else if (/black pepper|^pepper$/.test(key)) { key = "black pepper"; name = "Black pepper"; qty = 0; unit = ""; }
+  const ch = SHOP_CHART.find(([re]) => re.test(key));
+  if (ch) key = (ch[1] || key).toLowerCase();
   key = key.replace(/(es|s)$/, "");
   return [{ name: cap(name), key, qty, unit, raw: String(raw) }];
 }
 const shopNum = (n) => { const w = Math.floor(n), f = n - w, fr = [[.25, "1/4"], [.33, "1/3"], [.5, "1/2"], [.67, "2/3"], [.75, "3/4"]].find(([v]) => Math.abs(f - v) < .05); return (w ? w + (fr ? " " : "") : "") + (fr ? fr[1] : (f > .05 ? (w ? "" : "") + n.toFixed(1).replace(/^0/, "") : (w ? "" : "0"))); };
-const shopAmt = (byUnit) => Object.entries(byUnit).filter(([, q]) => q > 0).map(([u, q]) => shopNum(q) + (u ? " " + u + (q > 1 && !/s$/.test(u) ? (u === "bunch" ? "es" : "s") : "") : "")).join(" + ");
+const shopAmt = (byUnit) => Object.entries(byUnit).filter(([, q]) => q > 0).map(([u, q]) => shopNum(q) + (u ? " " + u + (q > 1 && !/s$|^oz$/.test(u) ? (u === "bunch" ? "es" : "s") : "") : "")).join(" + ");
+// ---- Step 3: standard chart that turns recipe amounts into what you buy (by weight or count) ----
+// [match, name on the list, unit you buy (singular, plural), how many of that unit per recipe unit]. "" = a plain count.
+const SHOP_CHART = [
+  [/frozen (peas|corn|mixed veg|vegetables|broccoli|spinach|green beans|stir.fry)/, null, ["bag (16 oz)", "bags (16 oz)"], { cup: 1 / 3, oz: 1 / 16, lb: 1, bag: 1, "": 1 }],
+  [/turnip/, "Turnips", ["lb", "lbs"], { cup: 1 / 3, "": 1 / 3, lb: 1 }],
+  [/eggplant/, "Eggplant", ["", ""], { cup: .25, "": 1, lb: 1 }],
+  [/string cheese/, "String cheese sticks", ["", ""], { "": 1 }],
+  [/green onion|scallion/, "Green onions", ["bunch", "bunches"], { cup: 1, tbsp: 1 / 16, "": 1 / 8, bunch: 1 }],
+  [/sweet potato/, "Sweet potatoes", ["", ""], { cup: 1, "": 1, lb: 2 }],
+  [/onion(?! powder)/, "Onions", ["", ""], { cup: 1, tbsp: 1 / 16, "": 1, lb: 2 }],
+  [/bell pepper|^(red|green|yellow|orange) pepper/, "Bell peppers", ["", ""], { cup: 1, "": 1 }],
+  [/carrot/, "Carrots", ["", ""], { cup: 2, "": 1, lb: 6 }],
+  [/celery/, "Celery", ["stalk", "stalks"], { cup: 2, "": 1, stalk: 1, tbsp: 1 / 8 }],
+  [/zucchini/, "Zucchini", ["", ""], { cup: .5, "": 1, lb: 3 }],
+  [/yellow squash|summer squash/, "Yellow squash", ["", ""], { cup: .5, "": 1, lb: 3 }],
+  [/^garlic$/, "Garlic", ["head", "heads"], { clove: .1, "": .1, tbsp: .3, tsp: .1, head: 1 }],
+  [/(cherry|grape) tomato/, "Cherry tomatoes", ["pint", "pints"], { cup: .5, "": 1 / 20 }],
+  [/^(roma |fresh |ripe )?tomato(es)?$/, "Tomatoes", ["", ""], { cup: 1, "": 1, lb: 3 }],
+  [/^(russet |red |yukon gold |gold |baby |new )?potato/, "Potatoes", ["lb", "lbs"], { cup: 1 / 3, "": .5, lb: 1 }],
+  [/broccoli/, "Broccoli florets", ["lb", "lbs"], { cup: .25, lb: 1, oz: 1 / 16, head: 1, "": 1 }],
+  [/cauliflower/, "Cauliflower", ["head", "heads"], { cup: .25, head: 1, "": 1 }],
+  [/spinach|kale/, null, ["oz", "oz"], { cup: 1, oz: 1, lb: 16, bag: 5 }],
+  [/lettuce|romaine/, "Romaine lettuce", ["head", "heads"], { cup: 1 / 6, head: 1, "": 1 }],
+  [/cabbage/, "Cabbage", ["head", "heads"], { cup: 1 / 8, "": 1, head: 1 }],
+  [/asparagus/, "Asparagus", ["lb", "lbs"], { lb: 1, bunch: 1, oz: 1 / 16, "": 1 / 15 }],
+  [/green bean|string bean/, "Green beans", ["lb", "lbs"], { cup: .25, lb: 1, oz: 1 / 16 }],
+  [/lemon/, "Lemons", ["", ""], { tbsp: 1 / 3, tsp: 1 / 9, cup: 16 / 3, "": 1 }],
+  [/lime/, "Limes", ["", ""], { tbsp: .5, tsp: 1 / 6, cup: 8, "": 1 }],
+  [/avocado/, "Avocados", ["", ""], { cup: 1, "": 1 }],
+  [/cucumber/, "Cucumbers", ["", ""], { cup: .5, "": 1 }],
+  [/jalape/, "Jalapeños", ["", ""], { "": 1, tbsp: .5 }],
+  [/cilantro/, "Cilantro", ["bunch", "bunches"], { cup: 1, tbsp: 1 / 16, "": 1, bunch: 1 }],
+  [/^(fresh )?ginger( root)?$/, "Fresh ginger", ["oz", "oz"], { tbsp: .25, tsp: 1 / 12, "": 2, oz: 1 }],
+  [/^(whole kernel )?corn( kernels)?$/, "Corn", ["can", "cans"], { cup: 1 / 1.75, oz: 1 / 15, can: 1, "": 1 }],
+  [/cream.style corn/, "Cream-style corn", ["can", "cans"], { can: 1, "": 1, oz: 1 / 15, cup: 1 / 1.75 }],
+  [/butter$/, "Butter", ["stick", "sticks"], { tbsp: 1 / 8, tsp: 1 / 24, cup: 2, "": 1, oz: .25, lb: 4 }],
+  [/cream cheese/, "Cream cheese", ["oz", "oz"], { oz: 1, cup: 8, tbsp: .5 }],
+  [/sour cream/, "Sour cream", ["oz", "oz"], { cup: 8, tbsp: .5, oz: 1 }],
+  [/heavy (whipping )?cream|half.and.half|whipping cream/, null, ["pint", "pints"], { cup: .5, tbsp: 1 / 32, pint: 1 }],
+  [/milk$/, null, ["quart", "quarts"], { cup: .25, tbsp: 1 / 64 }],
+  [/cheddar|mozzarella|jack|provolone|parmesan|swiss|colby|cheese/, null, ["oz", "oz"], { cup: 4, oz: 1, lb: 16, tbsp: .25 }],
+  [/^(large )?eggs?$/, "Eggs", ["", ""], { "": 1 }],
+  [/broth|stock/, null, ["carton (32 oz)", "cartons (32 oz)"], { cup: .25, oz: 1 / 32, can: .5, "": .5 }],
+  [/tomato paste/, "Tomato paste", ["can (6 oz)", "cans (6 oz)"], { tbsp: .1, can: 1, oz: 1 / 6, "": 1 }],
+  [/tomato sauce|diced tomato|crushed tomato|stewed tomato|marinara|pizza sauce|enchilada sauce/, null, ["can (15 oz)", "cans (15 oz)"], { oz: 1 / 15, cup: 1 / 1.75, can: 1, "": 1 }],
+  [/\bbeans?\b/, null, ["can", "cans"], { cup: 1 / 1.5, can: 1, "": 1, oz: 1 / 15 }],
+  [/^(?!.*(olive|vinegar|wine)).*\brice\b/, null, ["lb", "lbs"], { cup: .45, lb: 1 }],
+  [/pasta|noodle|macaroni|penne|spaghetti|orzo|ziti|rotini|fettuccine|egg noodles/, null, ["lb", "lbs"], { cup: .25, lb: 1, oz: 1 / 16, "": 1, box: 1 }],
+  [/bread ?crumbs|panko/, null, ["oz", "oz"], { cup: 4, tbsp: .25 }],
+  [/cornmeal/, "Cornmeal", ["lb", "lbs"], { cup: .33, tbsp: .02, lb: 1 }],
+  [/flour(?! tortilla)/, null, ["lb", "lbs"], { cup: .28, tbsp: .0175, lb: 1 }],
+  [/sugar|allulose|swerve/, null, ["lb", "lbs"], { cup: .44, tbsp: .0275, lb: 1 }]
+];
+const SHOP_STAPLE = /flour|sugar|allulose|swerve|cornmeal/i; // under 1/2 lb: just the name (you have a bag)
+function shopRound(q, u) {
+  if (u === "lb" || u === "lbs") return Math.ceil(q * 4 - 1e-6) / 4;
+  if (u === "pint" || u === "quart" || u.includes("carton") || u.includes("can")) return Math.ceil(q * 2 - 1e-6) / 2 < 1 ? 1 : Math.ceil(q - 1e-6);
+  return Math.max(1, Math.ceil(q - 1e-6));
+}
+// by = { unit: total } from the recipes → { name, amt }
+function shopConvert(name, by) {
+  const n = name.toLowerCase();
+  const c = SHOP_CHART.find(([re]) => re.test(n));
+  if (c) {
+    const [, label, [one, many], per] = c;
+    let q = 0, left = {};
+    Object.entries(by).forEach(([u, v]) => { if (per[u] != null) q += v * per[u]; else left[u] = v; });
+    if (left.lb || left.oz) { if (per.lb != null && left.lb) { q += left.lb * per.lb; delete left.lb; } if (per.oz != null && left.oz) { q += left.oz * per.oz; delete left.oz; } }
+    const nm = label || cap(name);
+    if (SHOP_STAPLE.test(n) && (one === "lb") && q < .5 && !Object.keys(left).length) return { name: nm, amt: "" };
+    if (!q && !Object.keys(left).length) return { name: nm, amt: "" };
+    const r = q ? shopRound(q, one) : 0;
+    const main = r ? shopNum(r) + (one ? " " + (r > 1 ? many : one) : "") : "";
+    return { name: nm, amt: [main, shopAmt(left)].filter(Boolean).join(" + ") };
+  }
+  // No chart: spoonfuls and pinches are just the name (a jar or bottle); oz and lb add up as lbs
+  const b = { ...by }; delete b.tsp; delete b.tbsp; delete b.pinch;
+  if (shopGuess(name) === "Spices & Baking") { delete b[""]; delete b.cup; }
+  if (b.oz && b.lb) { b.lb += b.oz / 16; delete b.oz; }
+  if (b.lb) b.lb = shopRound(b.lb, "lb");
+  return { name: cap(name), amt: shopAmt(b) };
+}
 const shopSlug = (k) => k.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
 let kStore = "";            // "" = General list, otherwise a specialty store's tab
 const shopRef = () => doc(db, "clients", KIT, "shop", "list");
@@ -2615,7 +2701,8 @@ function shopLines(withGone) {
   })));
   const fromPlan = Object.values(merged).map((g) => {
     const o = kShop.over[g.id] || {};
-    return { ...g, amt: o.amt ?? shopAmt(g.by), name: o.name || g.name, sec: o.sec || shopGuess(g.name), store: o.store || "", bulk: !!o.bulk, gone: !!o.hide };
+    const cv = shopConvert(g.name, g.by);
+    return { ...g, auto: cv.amt, amt: o.amt ?? cv.amt, name: o.name || cv.name, sec: o.sec || shopGuess(cv.name), store: o.store || "", bulk: !!o.bulk, gone: !!o.hide };
   });
   const regularsOk = kRange === "week" || kRange === "custom";
   const mine = Object.entries(kShop.items).map(([id, it]) => ({ ...it, id, key: shopKey(id), mine: true })).filter((l) => !l.regular || regularsOk);
@@ -2769,7 +2856,7 @@ function shopPlanCard(l) {
     const name = sheet.querySelector("#k-spname").value.trim(), amt = sheet.querySelector("#k-spamt").value.trim();
     const up = { ...o, sec: sheet.querySelector("#k-spsec").value, store: sheet.querySelector("#k-spstore").value.trim(), bulk: sheet.querySelector("#k-spbulk").checked };
     if (name && name !== l.name) up.name = cap(name);
-    if (amt !== shopAmt(l.by)) up.amt = amt; else delete up.amt;
+    if (amt !== l.auto) up.amt = amt; else delete up.amt;
     try { await setDoc(ref, { over: { [l.id]: up } }, { merge: true }); close(); } catch (err) { saveErr(sheet.querySelector("#k-spmsg"), err); }
   };
   sheet.querySelector("#k-spdel").onclick = async () => {
