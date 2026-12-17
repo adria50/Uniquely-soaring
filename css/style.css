@@ -594,3 +594,28 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .k-step .day { border: 0; min-width: 40px; cursor: pointer; font-size: 1.1rem; }
 .k-step span { font-weight: 700; min-width: 64px; text-align: center; }
 #k-mdays { margin-top: 10px; }
+/* Kitchen → Shop */
+.s-top { display: flex; justify-content: center; margin: 2px 0 10px; }
+.s-left { font-family: var(--display); font-size: 1.25rem; }
+.s-stores { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.s-stores .day { cursor: pointer; }
+.s-add { display: flex; gap: 8px; align-items: center; padding: 10px; margin-bottom: 12px; }
+.s-add input { flex: 1; min-width: 0; font: inherit; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); }
+.s-add .btn.small { min-height: 44px; padding: 0 16px; }
+.s-starbtn { flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 1.3rem; color: #c48a00; cursor: pointer; }
+.s-starbtn[aria-pressed="true"] { background: #fff2dc; border-color: #f2c230; }
+.s-sec { padding: 12px 16px; margin-bottom: 12px; break-inside: avoid; }
+.s-sec h3 { margin: 0 0 4px; font-size: 1rem; }
+.s-row { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+.s-sec h3 + .s-row { border-top: 0; }
+.s-check { flex: none; width: 30px; height: 30px; border-radius: 9px; border: 2px solid #cfc7b6; background: var(--card); color: #fff; font-weight: 800; font-size: 1rem; cursor: pointer; }
+.s-check[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }
+.s-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; justify-content: space-between; background: none; border: 0; font: inherit; color: var(--ink); text-align: left; padding: 12px 0; cursor: pointer; }
+.s-name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.s-amt { color: var(--muted); }
+.s-star { color: #c48a00; flex: none; }
+.s-tag { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #efe9dc; color: var(--muted); }
+.s-bought .s-name { color: var(--muted); text-decoration: line-through; }
+.s-tog { display: flex !important; align-items: center; gap: 10px; font-weight: 600; }
+.s-tog input { width: 22px !important; height: 22px; padding: 0 !important; }
+@media (min-width: 700px) { .s-cols { columns: 2; column-gap: 12px; } }
