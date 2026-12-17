@@ -10,6 +10,15 @@
   <link rel="stylesheet" href="css/style.css?v=72">
 </head>
 <body>
+  <a id="back-dr" href="https://rhythm.uniquelysoaring.com" hidden style="position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:10px;z-index:999;background:#26231c;color:#fff;text-decoration:none;font:600 15px Figtree,system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.25)">‹ Daily Rhythm</a>
+  <script>
+    // Dec 17: when Soaring is opened from Daily Rhythm (?from=dr), show a button back to it.
+    try {
+      var q = new URLSearchParams(location.search);
+      if (q.get("from") === "dr") { sessionStorage.setItem("fromDR", "1"); history.replaceState(null, "", location.pathname + location.hash); }
+      if (sessionStorage.getItem("fromDR") === "1" || document.referrer.indexOf("rhythm.uniquelysoaring.com") > -1) document.getElementById("back-dr").hidden = false;
+    } catch (e) {}
+  </script>
   <main>
     <div class="brand">
       <svg viewBox="0 0 64 64" aria-hidden="true">
