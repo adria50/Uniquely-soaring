@@ -2984,7 +2984,10 @@ const DAY_FIX = {
     ["ing", "Still open: Wk 1 Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sat + Sun"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] },
   m14d6: { id: "m14", day: 6, items: [["ing", "Cheeseburger Wraps (recipe to add), ground bison, flour tortillas"]] },
   m15d1c: { id: "m15", day: 1, items: [["ing", "Placed: Ole Fiesta Casserole (Wk 1 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Cheeseburger Wraps (Wk 4 Sat)"],
-    ["ing", "Still open: Wk 1 Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sun"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] }
+    ["ing", "Still open: Wk 1 Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sun"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] },
+  m13d6: { id: "m13", day: 6, items: [["ing", "Enchilada Tamale Pie (recipe to add, from her TikTok video), ground bison"]] },
+  m15d1d: { id: "m15", day: 1, items: [["ing", "Placed: Ole Fiesta Casserole (Wk 1 Sat), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Cheeseburger Wraps (Wk 4 Sat)"],
+    ["ing", "Still open: Wk 1 Sun, Wk 3 Sun, Wk 4 Sun (venison; grits or beans)"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
