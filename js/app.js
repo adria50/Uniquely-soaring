@@ -2957,7 +2957,11 @@ const DAY_FIX = {
   m04d5: { id: "m04", day: 5, items: [["p171", "Beer Battered Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m10d2: { id: "m10", day: 2, items: [["ing", "Fried turkey cutlets (recipe to add)"], ["p011", "Baked Sweet Potatoes"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]] },
   m13d2: { id: "m13", day: 2, items: [["p294", "Turkey Broccoli Ranch Bake"], ["ing", "Potatoes (on the side)"]] },
-  m14d2: { id: "m14", day: 2, items: [["p040", "Sausage & Peppers"], ["ing", "Rice"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]] }
+  m14d2: { id: "m14", day: 2, items: [["p040", "Sausage & Peppers"], ["ing", "Rice"], ["p008", "Roasted Broccoli (NuWave Oven Recipe)"]] },
+  m11d3: { id: "m11", day: 3, items: [["p261", "TikTok Chicken Cobbler Recipe"]] },
+  m13d3: { id: "m13", day: 3, items: [["p180", "Chicken Paprikash"], ["ing", "Egg noodles"]] },
+  m12d3: { id: "m12", day: 3, items: [["p076", "JAMAICAN JERK CHICKEN"], ["ing", "Starch and side veg: TBD (idea: fried plantains, garlicky spinach)"]] },
+  m14d3: { id: "m14", day: 3, items: [["p077", "CHICKEN PARMESAN"], ["ing", "Polenta"], ["ing", "Side veg: TBD (idea: roasted zucchini)"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
