@@ -2978,7 +2978,10 @@ const DAY_FIX = {
   m12d6: { id: "m12", day: 6, items: [["ing", "Philly Cheesesteak Skillet (recipe to add), ground bison"], ["ing", "Hoagie toast"]] },
   m15d1: { id: "m15", day: 1, items: [["ing", "Placed: 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat)"],
     ["ing", "Still open: Wk 1 Sat + Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sat + Sun"], ["ing", "Idea: Ole Fiesta Casserole (cornmeal, Wk 1 or 2 Sat)"],
-    ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] }
+    ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] },
+  m11d6: { id: "m11", day: 6, items: [["p041", "Ole Fiesta Casserole"], ["ing", "Use ground bison"]] },
+  m15d1b: { id: "m15", day: 1, items: [["ing", "Placed: Ole Fiesta Casserole (Wk 1 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat)"],
+    ["ing", "Still open: Wk 1 Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sat + Sun"], ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
