@@ -2440,7 +2440,13 @@ const KIT_ADD = [
       "1 onion, diced", "1 green bell pepper, diced", "2 cloves garlic, minced", "1 cup pizza or marinara sauce (check the label for natural flavors and citric acid)",
       "1 tsp Italian seasoning", "1/2 tsp sea salt", "2 cups shredded mozzarella", "1 egg, beaten (to brush the crust)", "Toothpicks"],
     directions: "Brown the ground venison with the onion and bell pepper. Stir in the garlic, pizza sauce, Italian seasoning and sea salt. Simmer about 5 minutes until thick.\nLay a tortilla flat. Set 3 string cheese halves in a triangle about 2 inches in from the edge.\nFold the edge of the tortilla over each cheese stick and roll it in, making a triangle crust. Pin each corner with a toothpick.\nSpoon about 1/2 cup of the meat into the middle and top with about 1/4 cup shredded mozzarella.\nBrush the crust with beaten egg.\nAir fry at 350°F about 8 to 10 minutes until golden and the cheese is bubbly (or bake at 400°F about 12 to 15 minutes). Do one or two at a time if the air fryer is small.\nTake out the toothpicks, let it sit a minute, then cut into wedges.\nAmounts and air fryer time are estimates from watching the video (no sound); adjust to taste.",
-    source: "TikTok @meninadaroca42 (tortilla triangle pizza), made with ground venison", photo: "", from: "Claude" }
+    source: "TikTok @meninadaroca42 (tortilla triangle pizza), made with ground venison", photo: "", from: "Claude" },
+  { id: "a006", title: "Philly Cheesesteak Skillet", course: "Main", servings: 6, prep: 15, cook: 25,
+    ingredients: ["1 1/2 lbs ground bison (instead of beef steak)", "1 onion, sliced (the post lists 1/2 cup scallions; green onions work too)", "1 cup red bell pepper, sliced", "1 cup green bell pepper, sliced",
+      "1 cup orange or yellow bell pepper, sliced", "1 garlic clove, minced", "2 tsp ground ginger", "1 tbsp coconut aminos (instead of soy sauce)", "1 tbsp Worcestershire sauce (check the label)",
+      "3 tsp sriracha (optional; leave out for no heat)", "3 tbsp ketchup (check the label for plain salt and natural flavors)", "1 1/2 cups shredded provolone cheese", "A little beef broth or water, if needed"],
+    directions: "Use an oven-safe skillet. Brown the ground bison over high heat, breaking it into chunks. Take it out, cover and keep warm.\nAdd the onion and cook on high until lightly browned on the edges. Put it over the bison and keep warm. Add a splash of broth or water if the pan gets dry.\nAdd the peppers and cook on high until lightly browned on the edges. Put them over the onions and keep warm.\nHeat the oven to 400°F.\nAdd the garlic to the skillet and cook 30 seconds. Stir in the ginger, coconut aminos, Worcestershire, sriracha (if using) and ketchup. Simmer 5 minutes.\nStir the bison, onions and peppers back into the skillet and top with the provolone.\nBake 5 minutes, then broil 2 to 3 minutes until the cheese is melted and lightly browned.\nServe with hoagie toast.",
+    source: "TikTok StacyWins (Philly cheesesteak skillet), made Naturalite with ground bison", photo: "", from: "Claude" }
 ];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
@@ -3047,6 +3053,7 @@ const DAY_FIX = {
   m12d7d: { id: "m12", day: 7, items: [["a003", "Creamy White Bean Soup"]] },
   m13d6b: { id: "m13", day: 6, items: [["a004", "Enchilada Tamale Pie"]] },
   m04d7b: { id: "m04", day: 7, items: [["a005", "Tortilla Triangle Pizza"]] },
+  m12d6b: { id: "m12", day: 6, items: [["a006", "Philly Cheesesteak Skillet"], ["ing", "Hoagie toast"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
