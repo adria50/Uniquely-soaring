@@ -2446,7 +2446,14 @@ const KIT_ADD = [
       "1 cup orange or yellow bell pepper, sliced", "1 garlic clove, minced", "2 tsp ground ginger", "1 tbsp coconut aminos (instead of soy sauce)", "1 tbsp Worcestershire sauce (check the label)",
       "3 tsp sriracha (optional; leave out for no heat)", "3 tbsp ketchup (check the label for plain salt and natural flavors)", "1 1/2 cups shredded provolone cheese", "A little beef broth or water, if needed"],
     directions: "Use an oven-safe skillet. Brown the ground bison over high heat, breaking it into chunks. Take it out, cover and keep warm.\nAdd the onion and cook on high until lightly browned on the edges. Put it over the bison and keep warm. Add a splash of broth or water if the pan gets dry.\nAdd the peppers and cook on high until lightly browned on the edges. Put them over the onions and keep warm.\nHeat the oven to 400°F.\nAdd the garlic to the skillet and cook 30 seconds. Stir in the ginger, coconut aminos, Worcestershire, sriracha (if using) and ketchup. Simmer 5 minutes.\nStir the bison, onions and peppers back into the skillet and top with the provolone.\nBake 5 minutes, then broil 2 to 3 minutes until the cheese is melted and lightly browned.\nServe with hoagie toast.",
-    source: "TikTok StacyWins (Philly cheesesteak skillet), made Naturalite with ground bison", photo: "", from: "Claude" }
+    source: "TikTok StacyWins (Philly cheesesteak skillet), made Naturalite with ground bison", photo: "", from: "Claude" },
+  { id: "a007", title: "Cheeseburger Wraps", course: "Main", servings: 6, prep: 15, cook: 30,
+    ingredients: ["2 lbs ground bison", "1 small onion, finely diced (for the meat)", "1 large onion, sliced (to caramelize)", "3 tbsp butter, divided",
+      "1 tbsp Worcestershire sauce (check the label)", "2 tbsp tomato paste", "1 tsp garlic powder", "1 tsp paprika", "1 tsp sea salt and 1/2 tsp black pepper (instead of seasoned salt)",
+      "1/4 cup dill pickles, finely diced", "6 large (burrito-size) flour tortillas (check the label for plain salt)", "2 cups shredded cheddar cheese",
+      "Burger sauce: 1/2 cup mayo (avocado oil, check the label), 2 tbsp ketchup, 1 tbsp mustard, 2 tbsp dill pickle relish, 1 tsp pickle juice"],
+    directions: "Cook the diced onion in a skillet until soft. Add the ground bison and brown it, breaking it up.\nStir in the Worcestershire, tomato paste, garlic powder, paprika, sea salt and pepper. Cook a few minutes, then stir in the diced pickles. Move the meat to a bowl.\nMelt 1 tbsp butter in the same skillet. Cook the sliced onion over medium-low, stirring now and then, about 15 minutes until soft and caramelized.\nStir together the burger sauce ingredients.\nLay out a tortilla. Spoon on some meat, then caramelized onions, a little sauce and a handful of cheddar. Fold in the sides and roll it up tight.\nMelt the rest of the butter in the skillet over medium heat. Set the wraps in seam side down and cook 2 to 3 minutes per side until golden and crisp.\nCut in half and serve with the rest of the sauce for dipping.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
+    source: "TikTok @hazaleajone (cheeseburger wraps), made Naturalite with ground bison", photo: "", from: "Claude" }
 ];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
@@ -3054,6 +3061,7 @@ const DAY_FIX = {
   m13d6b: { id: "m13", day: 6, items: [["a004", "Enchilada Tamale Pie"]] },
   m04d7b: { id: "m04", day: 7, items: [["a005", "Tortilla Triangle Pizza"]] },
   m12d6b: { id: "m12", day: 6, items: [["a006", "Philly Cheesesteak Skillet"], ["ing", "Hoagie toast"]] },
+  m14d6b: { id: "m14", day: 6, items: [["a007", "Cheeseburger Wraps"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
