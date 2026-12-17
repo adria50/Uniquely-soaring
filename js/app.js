@@ -2497,7 +2497,7 @@ const SHOP_SECS = ["Produce", "Deli", "Meat & Seafood", "Dairy & Eggs", "Frozen"
 const SHOP_GUESS = [
   ["Frozen", /frozen|ice cream|tater tot/i],
   ["Pantry", /\bcan(ned|s)?\b|bread ?crumbs|panko|broth|stock\b|\bbeans?\b|\brice\b|pasta|noodle|macaroni|penne|spaghetti|orzo|couscous|farro|oats|chips|crackers|nuts|pistachio|almond|cashew|peanut butter|\boil\b|tomato paste|diced tomatoes|cream-style corn|cornbread mix/i],
-  ["Bread & Bakery", /bread|\bbuns?\b|rolls?\b|tortilla|pita|bagel|hoagie|naan|biscuit|croissant/i],
+  ["Bread & Bakery", /bread|\bbuns?\b|rolls?\b|tortilla|pita|bagel|hoagie|naan|biscuit|croissant|muffin|english muffin|bakery|donut/i],
   ["Spices & Baking", /powder|seasoning|spice|cumin|paprika|oregano|basil|thyme|rosemary|cinnamon|nutmeg|bay lea|fennel|ground (ginger|mustard|cloves|black pepper)|pepper flakes|black pepper|white pepper|sea salt|\bsalt\b|flour|cornmeal|cornstarch|baking|yeast|vanilla|allulose|swerve|sugar|monk fruit|cocoa|chocolate chips/i],
   ["Sauces & Condiments", /sauce|ketchup|mustard|mayo|vinegar|aminos|worcestershire|dressing|salsa|relish|sriracha|pesto|honey|syrup|pico de gallo/i],
   ["Deli", /\bdeli\b|sliced turkey|salami|pepperoni|hot dog|rotisserie|lunch meat/i],
