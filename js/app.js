@@ -2434,7 +2434,13 @@ const KIT_ADD = [
       "1 large can (19 oz) mild red enchilada sauce (check the label for natural flavors and citric acid)", "2 cups shredded cheddar and Monterey Jack cheese",
       "For topping: sour cream and pico de gallo"],
     directions: "Heat the oven to 400°F and grease a 9x13 glass baking dish.\nIn a big bowl, stir together the cornmeal, flour, allulose, baking powder and sea salt. Add the cream-style corn, sour cream, egg and melted butter and mix well.\nSpread it in the dish and bake 30 to 35 minutes until golden.\nMeanwhile, brown the ground bison in a skillet and drain it. Stir in the taco seasoning and half the enchilada sauce. Cover and simmer 5 minutes.\nTake the cornbread out and turn the oven down to 350°F. Poke holes all over the cornbread with a fork.\nPour the rest of the enchilada sauce over the cornbread, then spread the meat on top and cover it with the cheese.\nBake uncovered at 350°F about 20 minutes until the cheese is melted and bubbly.\nCut into squares and top with sour cream and pico de gallo.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
-    source: "TikTok @low_kei__ (enchilada tamale pie), made Naturalite with ground bison", photo: "", from: "Claude" }
+    source: "TikTok @low_kei__ (enchilada tamale pie), made Naturalite with ground bison", photo: "", from: "Claude" },
+  { id: "a005", title: "Tortilla Triangle Pizza", course: "Main", servings: 8, prep: 20, cook: 25,
+    ingredients: ["8 large (burrito-size) flour tortillas (check the label for plain salt)", "8 mozzarella string cheese sticks, each cut in half lengthwise", "1 lb ground venison",
+      "1 onion, diced", "1 green bell pepper, diced", "2 cloves garlic, minced", "1 cup pizza or marinara sauce (check the label for natural flavors and citric acid)",
+      "1 tsp Italian seasoning", "1/2 tsp sea salt", "2 cups shredded mozzarella", "1 egg, beaten (to brush the crust)", "Toothpicks"],
+    directions: "Brown the ground venison with the onion and bell pepper. Stir in the garlic, pizza sauce, Italian seasoning and sea salt. Simmer about 5 minutes until thick.\nLay a tortilla flat. Set 3 string cheese halves in a triangle about 2 inches in from the edge.\nFold the edge of the tortilla over each cheese stick and roll it in, making a triangle crust. Pin each corner with a toothpick.\nSpoon about 1/2 cup of the meat into the middle and top with about 1/4 cup shredded mozzarella.\nBrush the crust with beaten egg.\nAir fry at 350°F about 8 to 10 minutes until golden and the cheese is bubbly (or bake at 400°F about 12 to 15 minutes). Do one or two at a time if the air fryer is small.\nTake out the toothpicks, let it sit a minute, then cut into wedges.\nAmounts and air fryer time are estimates from watching the video (no sound); adjust to taste.",
+    source: "TikTok @meninadaroca42 (tortilla triangle pizza), made with ground venison", photo: "", from: "Claude" }
 ];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
@@ -3040,6 +3046,7 @@ const DAY_FIX = {
   m11d7b: { id: "m11", day: 7, items: [["a002", "Dad's Calico Beans"]] },
   m12d7d: { id: "m12", day: 7, items: [["a003", "Creamy White Bean Soup"]] },
   m13d6b: { id: "m13", day: 6, items: [["a004", "Enchilada Tamale Pie"]] },
+  m04d7b: { id: "m04", day: 7, items: [["a005", "Tortilla Triangle Pizza"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
