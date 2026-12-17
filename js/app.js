@@ -2407,7 +2407,7 @@ let kSub = "recipes";          // Cook: recipes | queue | freezer
 let kCourse = "all", kSearch = "";
 
 // True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding, double-batch Cracked Out Chicken Tater Tot Casserole
-const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127", "p038", "p050", "p154", "p037", "p117", "p074", "p162", "p266", "p238", "p044", "p063", "p072", "p073", "p144", "p131", "p181", "p093", "p122", "p146", "p170", "p269", "p282", "p292", "p299", "p207", "p300", "p186", "p209", "p208", "p098", "p175", "p167", "p202", "p203", "p129", "p100", "p113", "p222", "p284", "p295", "p184", "p187", "p116", "p198", "p214", "p242", "p043", "p126", "p095", "p051", "p178", "p108", "p109", "p071", "p062", "p069", "p130", "p171", "p124", "p213", "p211", "p204", "p099"];
+const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127", "p038", "p050", "p154", "p037", "p117", "p074", "p162", "p266", "p238", "p044", "p063", "p072", "p073", "p144", "p131", "p181", "p093", "p122", "p146", "p170", "p269", "p282", "p292", "p299", "p207", "p300", "p186", "p209", "p208", "p098", "p175", "p167", "p202", "p203", "p129", "p100", "p113", "p222", "p284", "p295", "p184", "p187", "p116", "p198", "p214", "p242", "p043", "p126", "p095", "p051", "p178", "p108", "p109", "p071", "p062", "p069", "p130", "p171", "p124", "p213", "p211", "p204", "p099", "p227"];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
   const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
@@ -2973,7 +2973,12 @@ const DAY_FIX = {
   m14d3b: { id: "m14", day: 3, items: [["p077", "CHICKEN PARMESAN"], ["ing", "Polenta"], ["p015", "Zucchini Crisps"]] },
   m14d5b: { id: "m14", day: 5, items: [["p070", "SESAME GINGER SALMON"], ["p025", "Baked Sweet Potato Fries"], ["p013", "Steamed Brussels Sprouts"]] },
   m12d3b: { id: "m12", day: 3, items: [["p076", "JAMAICAN JERK CHICKEN"], ["p104", "Grilled Corn Recipe"], ["ing", "Corn on the cob"], ["p005", "Swiss Style Spinach"]] },
-  m13d5: { id: "m13", day: 5, items: [["p286", "Salmon Croquettes"], ["ing", "Grits"]] }
+  m13d5: { id: "m13", day: 5, items: [["p286", "Salmon Croquettes"], ["ing", "Grits"]] },
+  m13d7: { id: "m13", day: 7, items: [["p305", "15 Bean Smoked Turkey Soup with Collard Greens"], ["ing", "Use ground venison instead of the smoked turkey wings"]] },
+  m12d6: { id: "m12", day: 6, items: [["ing", "Philly Cheesesteak Skillet (recipe to add), ground bison"], ["ing", "Hoagie toast"]] },
+  m15d1: { id: "m15", day: 1, items: [["ing", "Placed: 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat)"],
+    ["ing", "Still open: Wk 1 Sat + Sun, Wk 2 Sat, Wk 3 Sun, Wk 4 Sat + Sun"], ["ing", "Idea: Ole Fiesta Casserole (cornmeal, Wk 1 or 2 Sat)"],
+    ["ing", "Still to add: Unstuffed Cabbage Roll Skillet (needs grits or beans)"]] }
 };
 let dayFixDone = false;
 async function applyDayFixes(menus) {
