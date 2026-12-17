@@ -2408,10 +2408,23 @@ let kCourse = "all", kSearch = "";
 
 // True duplicates Adria asked to delete (Dec 16, 2026): Zucchini Meatloaf copy, older Nilla banana pudding, double-batch Cracked Out Chicken Tater Tot Casserole
 const KIT_REMOVED = ["p081", "p114", "p173", "p138", "p064", "p068", "p080", "p079", "p102", "p216", "p045", "p240", "p125", "p105", "p115", "p090", "p176", "p179", "p185", "p127", "p038", "p050", "p154", "p037", "p117", "p074", "p162", "p266", "p238", "p044", "p063", "p072", "p073", "p144", "p131", "p181", "p093", "p122", "p146", "p170", "p269", "p282", "p292", "p299", "p207", "p300", "p186", "p209", "p208", "p098", "p175", "p167", "p202", "p203", "p129", "p100", "p113", "p222", "p284", "p295", "p184", "p187", "p116", "p198", "p214", "p242", "p043", "p126", "p095", "p051", "p178", "p108", "p109", "p071", "p062", "p069", "p130", "p171", "p124", "p213", "p211", "p204", "p099", "p227"];
+// New recipes Claude adds for Adria (added once if missing; to delete one later, put its id in KIT_REMOVED)
+const KIT_ADD = [
+  { id: "a001", title: "Naturalite Fried Fish", course: "Main", servings: 4, prep: 15, cook: 10,
+    ingredients: ["4 white fish fillets (cod, pollock or similar), about 6 oz each", "1 tsp sea salt", "2 tsp seasoning blend (video used Genesis Blend; or garlic powder, onion powder, paprika and black pepper)",
+      "1/2 cup unbleached all-purpose flour (video used Bob's Red Mill organic)", "2 eggs, beaten", "1 1/2 cups panko bread crumbs (check the label for plain salt)", "Oil for shallow frying, about 1/2 inch in the pan"],
+    directions: "Pat the fish very dry with paper towels. Season both sides with sea salt and the seasoning blend.\nSet out three plates: flour, beaten egg, panko. Coat each fillet in flour, then egg, then press panko on all sides.\nHeat about 1/2 inch of oil in a cast iron skillet to 350°F.\nFry 3 to 4 minutes per side until deep golden and the fish flakes easily.\nDrain on a wire rack set over paper towels.\nFor Friday: serve on buns with tartar sauce and sliced cheddar.\nAmounts are estimates from watching the video (no sound); adjust to taste.",
+    source: "TikTok @jabez_invests (Naturalite fish sandwich, fish part only)", photo: "", from: "Claude" }
+];
 async function loadRecipes(force) {
   if (kRecipes && !force) return kRecipes;
-  const snap = await getDocs(collection(db, "clients", KIT, "recipes"));
-  if (me.admin) { const gone = snap.docs.filter((d) => KIT_REMOVED.includes(d.id)); for (const d of gone) await deleteDoc(d.ref || doc(db, "clients", KIT, "recipes", d.id)).catch(() => {}); }
+  let snap = await getDocs(collection(db, "clients", KIT, "recipes"));
+  if (me.admin) {
+    const gone = snap.docs.filter((d) => KIT_REMOVED.includes(d.id)); for (const d of gone) await deleteDoc(d.ref || doc(db, "clients", KIT, "recipes", d.id)).catch(() => {});
+    const missing = KIT_ADD.filter((r) => !KIT_REMOVED.includes(r.id) && !snap.docs.some((d) => d.id === r.id));
+    for (const { id, ...r } of missing) await setDoc(doc(db, "clients", KIT, "recipes", id), { ...r, addedAt: serverTimestamp() }).catch(() => {});
+    if (missing.length) snap = await getDocs(collection(db, "clients", KIT, "recipes"));
+  }
   kRecipes = snap.docs.filter((d) => !KIT_REMOVED.includes(d.id)).map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
   return kRecipes;
 }
@@ -3003,6 +3016,7 @@ const DAY_FIX = {
   m14d7c: { id: "m14", day: 7, items: [["p032", "3 Bean Chili"], ["ing", "Use ground venison"]] },
   m12d7c: { id: "m12", day: 7, items: [["ing", "Creamy White Bean Soup (recipe to add, from her TikTok video), ground venison instead of sausage"]] },
   m04d5c: { id: "m04", day: 5, items: [["ing", "Naturalite Fried Fish (recipe to add: just the fish from her TikTok fish sandwich video, panko and flour coating)"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
+  m04d5d: { id: "m04", day: 5, items: [["a001", "Naturalite Fried Fish"], ["ing", "Hamburger Buns, Tartar sauce, sliced cheddar cheese"]] },
   m15d1g: { id: "m15", day: 1, items: [["ing", "All 8 weekend one-pots placed: Ole Fiesta (Wk 1 Sat), Calico Beans (Wk 1 Sun), Enchilada Tamale Pie (Wk 2 Sat), 15 Bean Soup (Wk 2 Sun), Philly Cheesesteak Skillet (Wk 3 Sat), Creamy White Bean Soup (Wk 3 Sun), Cheeseburger Wraps (Wk 4 Sat), 3 Bean Chili (Wk 4 Sun, moved from Month 1 Wk 2)"],
     ["ing", "Recipes still to add: Philly Cheesesteak Skillet, Cheeseburger Wraps, Enchilada Tamale Pie, Calico Beans, Creamy White Bean Soup, Tortilla Triangle Pizza"]] }
 };
