@@ -2535,8 +2535,17 @@ let kRange = "week", kFrom = "", kTo = "", kMeals = [], kMealsFor = "", kShowGon
 const SHOP_FRESH = ["Produce", "Deli", "Dairy & Eggs", "Bread & Bakery"];
 const shopGroup = (l) => l.bulk ? "bulk" : SHOP_FRESH.includes(l.sec) ? "fresh" : l.sec === "Meat & Seafood" ? "meat" : l.sec === "Frozen" ? "freezer" : "pantry";
 let kAdd = { pantry: false, freezer: false, meat: false }, kDouble = false;
-try { const v = JSON.parse(localStorage.getItem("us-shop-switches") || "{}"); kAdd = { ...kAdd, ...(v.add || {}) }; kDouble = !!v.double; } catch (e) {}
-const saveSwitches = () => { try { localStorage.setItem("us-shop-switches", JSON.stringify({ add: kAdd, double: kDouble })); } catch (e) {} };
+// The Pantry / Freezer / Meat and Double switches live on the shared list (add, double), so everyone sees the same thing.
+const saveSwitches = (up) => setDoc(shopRef(), up, { merge: true }).catch((e) => { const m = $("k-smsg"); if (m) saveErr(m, e); });
+// Switches used to be kept on each device: the first device that had some turned on hands them to the shared list, once.
+function oldSwitches() {
+  try {
+    const v = JSON.parse(localStorage.getItem("us-shop-switches") || "null"); localStorage.removeItem("us-shop-switches");
+    const add = (v && v.add) || {};
+    if (v && (v.double || Object.values(add).some(Boolean))) return { add: { pantry: !!add.pantry, freezer: !!add.freezer, meat: !!add.meat }, double: !!v.double };
+  } catch (e) {}
+  return null;
+}
 function shopShows(l) {
   const g = shopGroup(l);
   if (kRange === "bulk") return g !== "fresh";
@@ -2711,6 +2720,8 @@ function kitchenShop() {
   unsub = onSnapshot(shopRef(), (snap) => {
     const d = snap.exists() ? snap.data() : {};
     kShop = { items: d.items || {}, checked: d.checked || {}, over: d.over || {} };
+    kAdd = { pantry: false, freezer: false, meat: false, ...(d.add || {}) }; kDouble = !!d.double;
+    if (!snap.metadata.fromCache) { const old = oldSwitches(); if (old && !d.add) saveSwitches(old); }
     drawShop();
   }, (e) => { $("k-shop").innerHTML = `<div class="card"><p class="error">Couldn't load the list${e && e.code ? " (" + esc(e.code) + ")" : ""}. Tell Claude what this says.</p></div>`; });
 }
@@ -2818,8 +2829,8 @@ function shopBar() {
 }
 function wireBar() {
   document.querySelectorAll("[data-range]").forEach((b) => (b.onclick = () => { kRange = b.dataset.range; drawShop(); }));
-  document.querySelectorAll("[data-addg]").forEach((b) => (b.onclick = () => { kAdd[b.dataset.addg] = !kAdd[b.dataset.addg]; saveSwitches(); drawShop(); }));
-  const dbl = $("k-double"); if (dbl) dbl.onchange = () => { kDouble = dbl.checked; saveSwitches(); drawShop(); };
+  document.querySelectorAll("[data-addg]").forEach((b) => (b.onclick = () => { const k = b.dataset.addg; saveSwitches({ add: { [k]: !kAdd[k] } }); }));
+  const dbl = $("k-double"); if (dbl) dbl.onchange = () => saveSwitches({ double: dbl.checked });
   const f = $("k-from"), t = $("k-to");
   if (f) f.onchange = () => { kFrom = f.value; drawShop(); };
   if (t) t.onchange = () => { kTo = t.value; drawShop(); };
