@@ -634,3 +634,19 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .s-sec h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .s-switch { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-size: .85rem; font-weight: 600; color: var(--muted); cursor: pointer; }
 .s-switch input { width: 20px; height: 20px; }
+
+/* Shop: the button at the end of a row, and each meal's share underneath */
+.s-src { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 48px; min-height: 44px; padding: 0 6px; background: none; border: 0; border-radius: 12px; color: var(--muted); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.s-stack { background: #efe9dc; color: var(--ink); min-height: 36px; padding: 0 10px; }
+.s-subs { margin: 0 0 8px 14px; padding-left: 14px; border-left: 3px solid var(--line); }
+.s-subs .s-row:first-child { border-top: 0; }
+.s-sub .s-name { cursor: default; }
+.s-sub.is-done .s-name { color: var(--muted); text-decoration: line-through; }
+.s-for { display: block; }
+.s-planned { margin: 0 0 8px; font-size: .95rem; }
+.s-use { flex-direction: row; align-items: flex-start; gap: 12px; }
+.s-usepic { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+.s-usetxt { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.s-usemeal { flex: none; font-size: .78rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #d6eabb; color: #46701a; }
+.s-usemeal.m-breakfast { background: #fde2c4; color: #a14f00; } .s-usemeal.m-lunch { background: #fbf0bf; color: #7d6000; } .s-usemeal.m-snack { background: #c9ece7; color: #1d6b62; }
+.s-kinds { display: block; font-weight: 700; font-size: .92rem; color: #7a4a00; margin: 0; }

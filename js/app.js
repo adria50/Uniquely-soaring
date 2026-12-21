@@ -2595,11 +2595,11 @@ async function loadShopMeals() {
   if (sig === kMealsFor) return;
   try { await loadRecipes(); } catch (e) {}
   const out = [];
-  const add = (when, it) => {
+  const add = (when, it, date = "") => {
     if (it.kind === "note") return;
-    if (it.kind === "ing") return out.push({ when, meal: it.meal, title: "Added to the plan", rid: "", lines: String(it.text || "").split(/\s*,\s*/) });
+    if (it.kind === "ing") return out.push({ when, date, meal: it.meal, title: "Added to the plan", rid: "", lines: String(it.text || "").split(/\s*,\s*/) });
     const r = (kRecipes || []).find((x) => x.id === it.rid);
-    out.push({ when, meal: it.meal, title: r ? r.title : it.title, rid: it.rid, lines: r ? r.ingredients || [] : [] });
+    out.push({ when, date, meal: it.meal, title: r ? r.title : it.title, rid: it.rid, photo: (r && r.photo) || "", lines: r ? r.ingredients || [] : [] });
   };
   if (kRange === "bulk") {
     const snap = await getDocs(collection(db, "clients", KIT, "menus"));
@@ -2608,7 +2608,7 @@ async function loadShopMeals() {
   } else {
     const days = rangeDays(), months = [...new Set(days.map((d) => d.slice(0, 7)))], plan = {};
     for (const mk of months) { const sn = await getDoc(doc(db, "clients", KIT, "plan", mk)); Object.assign(plan, (sn.exists() && sn.data().days) || {}); }
-    days.forEach((d) => (plan[d] || []).forEach((it) => add(new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), it)));
+    days.forEach((d) => (plan[d] || []).forEach((it) => add(new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), it, d)));
   }
   kMeals = out; kMealsFor = sig;
 }
@@ -2659,7 +2659,7 @@ const SHOP_CHART = [
   [/green onion|scallion/, "Green onions", ["bunch", "bunches"], { cup: 1, tbsp: 1 / 16, "": 1 / 8, bunch: 1 }],
   [/sweet potato/, "Sweet potatoes", ["", ""], { cup: 1, "": 1, lb: 2 }],
   [/onion(?! powder)/, "Onions", ["", ""], { cup: 1, tbsp: 1 / 16, "": 1, lb: 2 }],
-  [/bell pepper|^(red|green|yellow|orange) pepper/, "Bell peppers", ["", ""], { cup: 1, "": 1 }],
+  [/bell pepper|^(red|green|yellow|orange) pepper(?!s?,? (flake|powder|sauce))/, "Bell peppers", ["", ""], { cup: 1, "": 1 }],
   [/carrot/, "Carrots", ["", ""], { cup: 2, "": 1, lb: 6 }],
   [/celery/, "Celery", ["stalk", "stalks"], { cup: 2, "": 1, stalk: 1, tbsp: 1 / 8 }],
   [/zucchini/, "Zucchini", ["", ""], { cup: .5, "": 1, lb: 3 }],
@@ -2707,6 +2707,31 @@ function shopRound(q, u) {
   if (u === "lb" || u === "lbs") return Math.ceil(q * 4 - 1e-6) / 4;
   if (u === "pint" || u === "quart" || u.includes("carton") || u.includes("can")) return Math.ceil(q * 2 - 1e-6) / 2 < 1 ? 1 : Math.ceil(q - 1e-6);
   return Math.max(1, Math.ceil(q - 1e-6));
+}
+// Things sold in kinds that matter at the store. The list adds them up together, so the kinds are kept beside the total:
+// "4 bell peppers (red, yellow, orange and green)" → 1 red, 1 yellow, 1 orange, 1 green
+const SHOP_KINDS = {
+  "Bell peppers": /\b(red|yellow|orange|green)\b/gi, "Onions": /\b(red|yellow|white|sweet)\b/gi,
+  "Potatoes": /\b(red|russet|yukon gold|gold|baby)\b/gi, "Cabbage": /\b(green|red|purple|napa)\b/gi, "Romaine lettuce": /\b(romaine|iceberg|butter|shredded)\b/gi
+};
+function shopKinds(name, src) {
+  const re = SHOP_KINDS[name]; if (!re) return null;
+  const [, , [one, many], per] = SHOP_CHART.find((c) => c[1] === name);
+  const sum = {}; let total = 0, odd = false;
+  src.forEach((x) => {
+    const raw = String(x.raw).toLowerCase(), ks = [...new Set(raw.match(re) || [])];
+    const q = x.qty && per[x.unit] != null ? x.qty * per[x.unit] : 0; if (x.qty && !q) odd = true;
+    total += q;
+    const either = ks.length > 1 && /\bor\b/.test(raw), names = either ? [ks.join(" or ")] : ks;
+    names.forEach((k) => (sum[k] = (sum[k] || 0) + q / names.length));
+  });
+  const ks = Object.keys(sum); if (!ks.length) return null;
+  const unit = (q) => shopNum(q) + (one ? " " + (q > 1 ? many : one) : "");
+  let named = 0;
+  const parts = ks.map((k) => { if (!sum[k]) return k; const q = shopRound(sum[k], one); named += q; return `${unit(q)} ${k}`; });
+  const all = total ? Math.max(shopRound(total, one), named) : 0;
+  if (all > named && named) parts.push(`${unit(all - named)} any kind`);
+  return { text: parts.join(", "), amt: all && !odd ? unit(all) : "" };
 }
 // by = { unit: total } from the recipes → { name, amt }
 function shopConvert(name, by) {
@@ -2756,7 +2781,10 @@ function shopLines(withGone) {
     const id = "r" + shopSlug(p.key);
     const g = merged[id] || (merged[id] = { id, key: id, name: p.name, by: {}, src: [], fromPlan: true });
     if (p.qty) g.by[p.unit] = (g.by[p.unit] || 0) + p.qty;
-    g.src.push({ when: ml.when, meal: ml.meal, title: ml.title, rid: ml.rid, raw: p.raw });
+    // Each meal's share of an item has its own check, kept by item + day + recipe
+    let key = `${id}_${shopSlug(String(ml.date || ml.when).toLowerCase())}_${shopSlug(String(ml.rid || ml.title).toLowerCase())}`, n = 2;
+    while (g.src.some((x) => x.key === key)) key = key.replace(/(_n\d+)?$/, "_n" + n++);
+    g.src.push({ key, when: ml.when, date: ml.date, photo: ml.photo, qty: p.qty, unit: p.unit, meal: ml.meal, title: ml.title, rid: ml.rid, raw: p.raw });
   })));
   const fromPlan = Object.values(merged).map((g) => {
     const o = kShop.over[g.id] || {};
@@ -2764,7 +2792,8 @@ function shopLines(withGone) {
     if (kRange === "bulk" && kDouble && (o.sec || shopGuess(cv.name)) === "Meat & Seafood") {
       const dbl = {}; Object.entries(g.by).forEach(([u, q]) => (dbl[u] = q * 2)); cv = shopConvert(g.name, dbl);
     }
-    return { ...g, auto: cv.amt, amt: o.amt ?? cv.amt, name: o.name || cv.name, sec: o.sec || shopGuess(cv.name), store: o.store || "", bulk: !!o.bulk, gone: !!o.hide };
+    const kd = shopKinds(cv.name, g.src); if (kd && kd.amt) cv = { ...cv, amt: kd.amt };
+    return { ...g, kinds: kd && o.amt == null ? kd.text : "", auto: cv.amt, amt: o.amt ?? cv.amt, name: o.name || cv.name, sec: o.sec || shopGuess(cv.name), store: o.store || "", bulk: !!o.bulk, gone: !!o.hide };
   });
   const regularsOk = kRange === "week" || kRange === "custom";
   const mine = Object.entries(kShop.items).map(([id, it]) => ({ ...it, id, key: shopKey(id), mine: true })).filter((l) => !l.regular || regularsOk);
@@ -2788,8 +2817,22 @@ async function drawShop() {
     const on = !!kShop.checked[l.key];
     return `<div class="s-row${on ? " is-done" : ""}">
       <button type="button" class="s-check" data-chk="${esc(l.key)}" aria-pressed="${on}" aria-label="${on ? "Put back on the list" : "Check off"}: ${esc(l.name)}">${on ? "✓" : ""}</button>
-      <button type="button" class="s-name" data-card="${esc(l.id)}"><span>${esc(l.name)}${l.amt ? `<span class="s-amt">, ${esc(l.amt)}</span>` : ""}</span>
+      <button type="button" class="s-name" data-card="${esc(l.id)}"><span>${esc(l.name)}${l.amt ? `<span class="s-amt">, ${esc(l.amt)}</span>` : ""}${l.kinds ? `<span class="s-kinds">${esc(l.kinds)}</span>` : ""}</span>
         ${l.regular ? `<span class="s-star" aria-label="Regular">★</span>` : ""}${l.bulk ? `<span class="s-tag">Bulk</span>` : ""}</button>
+      ${srcBtn(l)}
+    </div>${l.src && l.src.length > 1 && kOpenItems.has(l.id) ? `<div class="s-subs">${l.src.map((x, i) => subRow(l, x, i, on)).join("")}</div>` : ""}`;
+  };
+  // End of the row: 📅 1 opens the card (which recipe, which day). A stack and a number opens each meal's share underneath.
+  const srcBtn = (l) => !l.src ? "" : l.src.length === 1
+    ? `<button type="button" class="s-src" data-card="${esc(l.id)}" aria-label="${esc(l.name)}: see the recipe and day">${CAL_ICON}<span>1</span></button>`
+    : `<button type="button" class="s-src s-stack" data-stack="${esc(l.id)}" aria-expanded="${kOpenItems.has(l.id)}" aria-label="${esc(l.name)}: used in ${l.src.length} places">${STACK_ICON}<span>${l.src.length}</span><span class="s-arrow" aria-hidden="true">${kOpenItems.has(l.id) ? "▴" : "▾"}</span></button>`;
+  const subRow = (l, x, i, allOn) => {
+    const kd = shopKinds(l.name, [x]);
+    const on = allOn || !!kShop.checked[x.key], amt = x.qty ? shopAmt({ [x.unit]: x.qty }) : "";
+    return `<div class="s-row s-sub${on ? " is-done" : ""}">
+      <button type="button" class="s-check" data-subchk="${esc(l.id)}|${i}" aria-pressed="${on}" aria-label="${on ? "Put back" : "Check off"}: ${esc(l.name)} for ${esc(x.title)}">${on ? "✓" : ""}</button>
+      <span class="s-name"><span>${esc(l.name)}${amt ? `<span class="s-amt">, ${esc(amt)}</span>` : ""}${kd ? `<span class="s-kinds">${esc(kd.text)}</span>` : ""}<span class="muted small s-for">${esc(x.title)}</span></span></span>
+      <button type="button" class="s-src" data-subcard="${esc(l.id)}|${i}" aria-label="See the recipe and day">${CAL_ICON}<span>1</span></button>
     </div>`;
   };
   const open = here.filter((l) => !kShop.checked[l.key]), done = here.filter((l) => kShop.checked[l.key]);
@@ -2817,9 +2860,23 @@ async function drawShop() {
   const msg = (e) => saveErr($("k-smsg"), e);
   box.querySelectorAll("[data-store]").forEach((b) => (b.onclick = () => { kStore = b.dataset.store; drawShop(); }));
   box.querySelectorAll("[data-chk]").forEach((b) => (b.onclick = () => {
-    const k = b.dataset.chk, on = !!kShop.checked[k];
-    (on ? updateDoc(shopRef(), { ["checked." + k]: deleteField() }) : setDoc(shopRef(), { checked: { [k]: true } }, { merge: true })).catch(msg);
+    const k = b.dataset.chk, on = !!kShop.checked[k], l = all.find((x) => x.key === k);
+    const up = { [k]: on ? deleteField() : true };
+    ((l && l.src) || []).forEach((x) => { if (kShop.checked[x.key]) up[x.key] = deleteField(); });
+    setDoc(shopRef(), { checked: up }, { merge: true }).catch(msg);
   }));
+  // One meal's share: when the last one is checked, the whole item moves to Purchased
+  box.querySelectorAll("[data-subchk]").forEach((b) => (b.onclick = () => {
+    const [id, i] = b.dataset.subchk.split("|"), l = all.find((x) => x.id === id); if (!l) return;
+    const whole = !!kShop.checked[l.key], me1 = l.src[+i].key, isOn = (x) => whole || !!kShop.checked[x.key], up = {};
+    const next = l.src.filter((x) => (x.key === me1 ? !isOn(x) : isOn(x))).map((x) => x.key);
+    const full = next.length === l.src.length;
+    if (full) up[l.key] = true; else if (whole) up[l.key] = deleteField();
+    l.src.forEach((x) => { if (!full && next.includes(x.key)) up[x.key] = true; else if (kShop.checked[x.key]) up[x.key] = deleteField(); });
+    setDoc(shopRef(), { checked: up }, { merge: true }).catch(msg);
+  }));
+  box.querySelectorAll("[data-stack]").forEach((b) => (b.onclick = () => { const id = b.dataset.stack; kOpenItems.has(id) ? kOpenItems.delete(id) : kOpenItems.add(id); drawShop(); }));
+  box.querySelectorAll("[data-subcard]").forEach((b) => (b.onclick = () => { const [id, i] = b.dataset.subcard.split("|"), l = all.find((x) => x.id === id); if (l) shopUseCard(l, l.src[+i]); }));
   box.querySelectorAll("[data-card]").forEach((b) => (b.onclick = () => shopCard(all.find((l) => l.id === b.dataset.card))));
   let star = false;
   const sb = $("k-addstar");
@@ -2860,6 +2917,24 @@ function wireBar() {
   if (t) t.onchange = () => { kTo = t.value; drawShop(); };
 }
 
+const CAL_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>`;
+const STACK_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg>`;
+const kOpenItems = new Set();   // items opened to show each meal's share
+// One meal on the card: picture, recipe (tap to open it), the day and which meal it's for
+function useHTML(x) {
+  const day = x.date ? new Date(x.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "long", day: "numeric", year: "numeric" }) : x.when;
+  return `<${x.rid ? `a href="#/kitchen/cook/${esc(x.rid)}"` : "div"} class="s-use">
+    ${x.photo ? `<img class="s-usepic" src="${esc(x.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+    <span class="s-usetxt"><b>${esc(x.title)}${x.rid ? " ›" : ""}</b><span>${esc(day)}</span><span class="muted small">${esc(x.raw)}</span></span>
+    ${x.meal ? `<span class="s-usemeal ${mealClass(x.meal)}">${esc(x.meal)}</span>` : ""}</${x.rid ? "a" : "div"}>`;
+}
+function shopUseCard(l, x) {
+  const { sheet, close } = openSheet();
+  sheet.innerHTML = `<div class="k-panel"><div class="k-phead"><h2>${esc(l.name)}</h2><button class="link" type="button" id="k-useclose">Close</button></div>
+    <h3 class="s-planned">Planned on</h3><div class="s-uses">${useHTML(x)}</div></div>`;
+  sheet.querySelector("#k-useclose").onclick = close;
+  sheet.querySelectorAll(".s-use[href]").forEach((a) => (a.onclick = () => close()));
+}
 // Tap an item: which meals use it, edit it, change store or category, mark as bulk, or take it off
 function shopCard(line) {
   if (!line) return;
@@ -2904,8 +2979,8 @@ function shopPlanCard(l) {
   const stores = [...new Set(shopLines().map((x) => x.store).filter(Boolean))].sort();
   sheet.innerHTML = `<form class="k-panel k-form" id="k-spform">
       <div class="k-phead"><h2>${esc(l.name)}</h2><button class="link" type="button" id="k-spclose">Close</button></div>
-      <div class="s-uses">${l.src.map((x) => `<${x.rid ? `a href="#/kitchen/cook/${esc(x.rid)}"` : "div"} class="s-use">
-          <b>${esc(x.when)}${x.meal ? " · " + esc(x.meal) : ""}</b><span>${esc(x.title)}${x.rid ? " ›" : ""}</span><span class="muted small">${esc(x.raw)}</span></${x.rid ? "a" : "div"}>`).join("")}</div>
+      ${l.kinds ? `<p class="s-kinds">${esc(l.kinds)}</p>` : ""}
+      <h3 class="s-planned">Planned on</h3><div class="s-uses">${l.src.map(useHTML).join("")}</div>
       <label for="k-spname">Item</label><input id="k-spname" value="${esc(l.name)}" autocomplete="off">
       <label for="k-spamt">Amount</label><input id="k-spamt" value="${esc(l.amt || "")}" placeholder="2 lbs, 3" autocomplete="off">
       <label for="k-spsec">Category</label>
