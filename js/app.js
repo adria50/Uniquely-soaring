@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, deleteDoc,
-  writeBatch, serverTimestamp, FieldPath, deleteField
+  writeBatch, runTransaction, serverTimestamp, FieldPath, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ---------- Stay up to date: when the app opens or comes back, check for a newer version and reload ----------
@@ -125,7 +125,7 @@ async function drawAccess() {
   $("access-picks").innerHTML = me.clients.map((c) => `<label class="pick"><input type="checkbox" value="${esc(c.id)}"> ${esc(c.label.replace(/^Client:\s*/, ""))}</label>`).join("")
     + `<label class="pick"><input type="checkbox" value="${KIT}"> Kitchen</label>`
     + `<label for="access-tab">If they're a supervisor: their tab</label><select id="access-tab"><option value="">None</option>${SUP_TABS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`
-    + `<label for="access-staff">If they're direct staff: their name as it shows on the schedule (like Jay)</label><input id="access-staff" placeholder="Leave blank for supervisors" autocomplete="off">
+    + `<label for="access-staff">If they're direct staff: their name as it shows on the schedule (like Jai)</label><input id="access-staff" placeholder="Leave blank for supervisors" autocomplete="off">
       <p class="hint">Direct staff only see their own shifts, where they mark ＋ or － and add notes, plus the Kitchen if you check it.</p>`;
   // Turn the Kitchen on or off for someone who already has access; everything else they can see stays the same
   list.querySelectorAll("[data-kit]").forEach((b) => (b.onclick = async () => {
@@ -150,7 +150,7 @@ $("access-form").onsubmit = async (e) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = "That email doesn't look right."; msg.className = "small error"; return; }
   if (!clients.length) { msg.textContent = "Check at least one client."; msg.className = "small error"; return; }
   try {
-    const staffName = $("access-staff").value.trim() || null;
+    const staffName = $("access-staff").value.trim().replace(/^jay$/i, "Jai") || null;
     const supTab = staffName ? null : $("access-tab").value || null;
     if (supTab && !clients.includes("SUP")) clients.push("SUP");
     const list = staffName ? clients.filter((c) => c !== "SUP") : clients;
@@ -714,7 +714,7 @@ const targetOf = (it, step) => (it.stepPrompts && it.stepPrompts[step]) || "";
 async function blockScreen(client, it, date, back, mode = "plan") {
   stopLive();
   window.scrollTo({ top: 0 });
-  const dk = dateKey(date), day = date.getDay(), id = bDocId(dk, it) + "_" + mySlug(), ref = doc(db, "clients", client.id, "sessions", id);
+  const dk = dateKey(date), day = date.getDay(), id = (logFor(it, date) || {}).id || bDocId(dk, it) + "_" + mySlug(), ref = doc(db, "clients", client.id, "sessions", id);
   let skillGroups = [];
   try { const g = await getDoc(doc(db, "clients", client.id, "info", "goals")); skillGroups = (g.exists() && g.data().groups) || []; } catch (e) {}
   let allSkills = skillGroups.flatMap((g, gi) => (g.items || []).map((x, xi) => ({ ...x, g: g.g, gi, xi })));
@@ -1260,7 +1260,7 @@ const approveGoal = (g) => { const start = todayKey(), baseEnd = addMonths(start
 const DRAFTS = {
   EdW: [
     ["Mornings with Loren", "Makes his own lunch (like a sandwich or wrap) by following the steps", "Loren", "Each step = 1 trial"],
-    ["Evenings with Jay", "Helps make dinner by doing the cooking step Jay gives him (wash, measure, stir, set the table)", "Jay", "Each step = 1 trial"],
+    ["Evenings with Jai", "Helps make dinner by doing the cooking step Jai gives him (wash, measure, stir, set the table)", "Jai", "Each step = 1 trial"],
     ["Basketball", "Says hi to a coach or teammate when he arrives, and bye when he leaves", "Basketball staff", "Each hello or goodbye = 1 trial"],
     ["Outings", "Pays for his own item: hands over the money or card, then waits for change or the receipt", "Whoever is with him", "Each purchase = 1 trial"],
     ["Job training", "Checks in a device: reads its label and plugs it into the matching charging spot", "Job coach", "Each device = 1 trial"]
@@ -1425,8 +1425,30 @@ async function checkMet(client) {
     await addSupTodo(sup.id, `met-${client.id}-${g.id}-${cp.by}`, text);
   }
 }
+// Her name is Jai, not Jay (Adria, Dec 21, 2026). Runs once: changes schedules, staff lists, goals and services, time off,
+// shift data and her login together, so her shifts stay matched to her. Email addresses and to-dos are left alone.
+const toJai = (v) => typeof v === "string" ? v.replace(/\bJay\b(?![\w.+-]*@[A-Za-z][\w-]*\.)/g, "Jai")
+  : Array.isArray(v) ? v.map(toJai)
+  : v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toJai(x)])) : v;
+async function renameJai() {
+  const flag = doc(db, "clients", "SUP"), f = await getDoc(flag);
+  if (!f.exists() || f.data().jaiDone) return;
+  const paths = [["access"], ["clients", "SUP", "people"]];
+  KID_IDS.forEach((id) => ["schedule", "staff", "info", "timeoff", "sessions"].forEach((sub) => paths.push(["clients", id, sub])));
+  const has = (d) => JSON.stringify(toJai(d)) !== JSON.stringify(d);
+  const refs = (await Promise.all(paths.map((p) => getDocs(collection(db, ...p))))).flatMap((sn) => sn.docs.filter((d) => has(d.data())).map((d) => d.ref));
+  await runTransaction(db, async (tx) => {
+    const now = await Promise.all(refs.map((ref) => tx.get(ref)));
+    now.forEach((d) => { if (d.exists() && has(d.data())) tx.set(d.ref, toJai(d.data())); });
+    tx.set(flag, { jaiDone: true }, { merge: true });
+  });
+  if (!refs.length) return;
+  if (!location.hash || location.hash === "#/") await drawAccess(); else route();
+  const m = $("access-msg"); m.textContent = "Jay is now Jai across the site."; m.className = "small ok";
+}
 // Adria only, when she signs in: baseline reminders and the monthly review blocks
 async function adminSweep() {
+  await renameJai().catch((e) => { const m = $("access-msg"); m.textContent = `Couldn't change Jay to Jai${e && e.code ? ` (${e.code})` : ""}. Tell Claude what this says.`; m.className = "small error"; });
   for (const c of me.clients) {
     if (c.id === "SUP") continue;
     try {
@@ -1551,7 +1573,7 @@ function goal2Editor(client) {
   $("page").innerHTML = backBar(isNew ? "Add a goal" : "Change this goal") + `<form id="g2-form" class="card">
     ${isNew && skills.length ? `<label for="g2-skill">Pick from the skill list</label><select id="g2-skill"><option value="">Choose a skill…</option>${skills.map((s) => `<option value="${esc(s.id)}">${esc(s.area)} · ${esc(s.t)}</option>`).join("")}</select>` : ""}
     <label for="g2-t">The goal, in plain words</label><textarea id="g2-t" rows="2" required placeholder="Makes a grocery list from his menu, on his own">${esc(g ? g.t : "")}</textarea>
-    <label for="g2-who">Who works on it (optional)</label><input id="g2-who" value="${esc(g ? g.who || "" : "")}" placeholder="ILS staff, Jay">
+    <label for="g2-who">Who works on it (optional)</label><input id="g2-who" value="${esc(g ? g.who || "" : "")}" placeholder="ILS staff, Jai">
     <label for="g2-start">Start date</label><input id="g2-start" type="date" value="${esc(start)}">
     <label class="pick" style="margin-top:12px"><input type="checkbox" id="g2-base" ${hasBase ? "checked" : ""}> Baseline month first (any help counts as ＋)</label>
     <div id="g2-base-row" ${hasBase ? "" : "hidden"}><label for="g2-baseend">Baseline ends</label><input id="g2-baseend" type="date" value="${esc(baseEnd)}"></div>
@@ -2247,7 +2269,7 @@ function kidBlocks(k, date) {
   const list = k[plan].length ? k[plan] : k.current.length ? k.current : k.sdp;
   return list.filter((it) => applies(it, date));
 }
-// Everyone, merged across the three kids' staff lists (Jay on AW's list = Jay on EdW's list)
+// Everyone, merged across the three kids' staff lists (Jai on AW's list = Jai on EdW's list)
 function boardPeople(b) {
   const ppl = [];
   const find = (who) => ppl.find((p) => p.recs.some((r) => isStaff(r, who)));
