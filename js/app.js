@@ -119,13 +119,24 @@ async function drawAccess() {
   let rows = [];
   try { rows = (await getDocs(collection(db, "access"))).docs.map((d) => ({ email: d.id, clients: d.data().clients || [], supTab: d.data().supTab || null, staffName: d.data().staffName || null })); }
   catch (e) { list.innerHTML = `<p class="error small">Couldn't load the access list.</p>`; return; }
-  const label = (id) => (me.clients.find((c) => c.id === id) || { label: id }).label.replace(/^Client:\s*/, "");
-  list.innerHTML = rows.length ? rows.map((r) => `<div class="access-row"><div><b>${esc(r.email)}</b><div class="muted small">${esc(r.clients.map(label).join(", ") || "Nothing")}${r.supTab ? " · edits " + esc((SUP_TABS.find((t) => t.id === r.supTab) || {}).name || r.supTab) : ""}${r.staffName ? " · staff: " + esc(r.staffName) : ""}</div></div><button class="link del" data-rm="${esc(r.email)}">Remove</button></div>`).join("")
+  const label = (id) => id === KIT ? "Kitchen" : (me.clients.find((c) => c.id === id) || { label: id }).label.replace(/^Client:\s*/, "");
+  list.innerHTML = rows.length ? rows.map((r) => `<div class="access-row"><div><b>${esc(r.email)}</b><div class="muted small">${esc(r.clients.map(label).join(", ") || "Nothing")}${r.supTab ? " · edits " + esc((SUP_TABS.find((t) => t.id === r.supTab) || {}).name || r.supTab) : ""}${r.staffName ? " · staff: " + esc(r.staffName) : ""}</div>${r.staffName ? "" : `<button class="btn small" type="button" data-kit="${esc(r.email)}">${r.clients.includes(KIT) ? "Turn off Kitchen" : "🍳 Turn on Kitchen"}</button>`}</div><button class="link del" data-rm="${esc(r.email)}">Remove</button></div>`).join("")
     : `<p class="muted small">Only you, so far.</p>`;
   $("access-picks").innerHTML = me.clients.map((c) => `<label class="pick"><input type="checkbox" value="${esc(c.id)}"> ${esc(c.label.replace(/^Client:\s*/, ""))}</label>`).join("")
+    + `<label class="pick"><input type="checkbox" value="${KIT}"> Kitchen</label>`
     + `<label for="access-tab">If they're a supervisor: their tab</label><select id="access-tab"><option value="">None</option>${SUP_TABS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`
     + `<label for="access-staff">If they're direct staff: their name as it shows on the schedule (like Jay)</label><input id="access-staff" placeholder="Leave blank for supervisors" autocomplete="off">
       <p class="hint">Direct staff only see their own shifts, where they mark ＋ or － and add notes.</p>`;
+  // Turn the Kitchen on or off for someone who already has access; everything else they can see stays the same
+  list.querySelectorAll("[data-kit]").forEach((b) => (b.onclick = async () => {
+    const row = rows.find((x) => x.email === b.dataset.kit), on = row.clients.includes(KIT), msg = $("access-msg");
+    b.disabled = true;
+    try {
+      await updateDoc(doc(db, "access", row.email), { clients: on ? row.clients.filter((c) => c !== KIT) : [...row.clients, KIT], updatedAt: serverTimestamp() });
+      msg.textContent = on ? `Kitchen is off for ${row.email}.` : `Kitchen is on for ${row.email}. They need to close and reopen the site to see it.`; msg.className = "small ok";
+      drawAccess();
+    } catch (err) { b.disabled = false; msg.textContent = "Didn't save. Try again."; msg.className = "small error"; }
+  }));
   list.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
     if (!confirm(`Remove ${b.dataset.rm}? They won't be able to see anything.`)) return;
     await deleteDoc(doc(db, "access", b.dataset.rm)); drawAccess();
@@ -193,7 +204,7 @@ function renderHome() {
 function renderClient(client, page) {
   $("client").classList.remove("kitchen");
   $("client-title").textContent = client.label;
-  $("back-home").hidden = !me.admin && me.clients.length === 1;
+  $("back-home").hidden = !me.admin && me.clients.length === 1 && !me.kitchen;
   const pages = client.id === "SUP" ? SUP_TABS.filter((t) => me.admin || t.id === me.supTab).map((t) => [t.id, t.name]) : client.id === "EzW" ? PAGES.slice(0, 4).concat([["iep", "IEP"]], PAGES.slice(4)) : PAGES;
   if (!pages.some(([k]) => k === page)) page = pages[0][0];
   $("page-tabs").innerHTML = pages.map(([k, l]) =>
