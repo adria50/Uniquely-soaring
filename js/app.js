@@ -120,13 +120,13 @@ async function drawAccess() {
   try { rows = (await getDocs(collection(db, "access"))).docs.map((d) => ({ email: d.id, clients: d.data().clients || [], supTab: d.data().supTab || null, staffName: d.data().staffName || null })); }
   catch (e) { list.innerHTML = `<p class="error small">Couldn't load the access list.</p>`; return; }
   const label = (id) => id === KIT ? "Kitchen" : (me.clients.find((c) => c.id === id) || { label: id }).label.replace(/^Client:\s*/, "");
-  list.innerHTML = rows.length ? rows.map((r) => `<div class="access-row"><div><b>${esc(r.email)}</b><div class="muted small">${esc(r.clients.map(label).join(", ") || "Nothing")}${r.supTab ? " · edits " + esc((SUP_TABS.find((t) => t.id === r.supTab) || {}).name || r.supTab) : ""}${r.staffName ? " · staff: " + esc(r.staffName) : ""}</div>${r.staffName ? "" : `<button class="btn small" type="button" data-kit="${esc(r.email)}">${r.clients.includes(KIT) ? "Turn off Kitchen" : "🍳 Turn on Kitchen"}</button>`}</div><button class="link del" data-rm="${esc(r.email)}">Remove</button></div>`).join("")
+  list.innerHTML = rows.length ? rows.map((r) => `<div class="access-row"><div><b>${esc(r.email)}</b><div class="muted small">${esc(r.clients.map(label).join(", ") || "Nothing")}${r.supTab ? " · edits " + esc((SUP_TABS.find((t) => t.id === r.supTab) || {}).name || r.supTab) : ""}${r.staffName ? " · staff: " + esc(r.staffName) : ""}</div><button class="btn small" type="button" data-kit="${esc(r.email)}">${r.clients.includes(KIT) ? "Turn off Kitchen" : "🍳 Turn on Kitchen"}</button></div><button class="link del" data-rm="${esc(r.email)}">Remove</button></div>`).join("")
     : `<p class="muted small">Only you, so far.</p>`;
   $("access-picks").innerHTML = me.clients.map((c) => `<label class="pick"><input type="checkbox" value="${esc(c.id)}"> ${esc(c.label.replace(/^Client:\s*/, ""))}</label>`).join("")
     + `<label class="pick"><input type="checkbox" value="${KIT}"> Kitchen</label>`
     + `<label for="access-tab">If they're a supervisor: their tab</label><select id="access-tab"><option value="">None</option>${SUP_TABS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`
     + `<label for="access-staff">If they're direct staff: their name as it shows on the schedule (like Jay)</label><input id="access-staff" placeholder="Leave blank for supervisors" autocomplete="off">
-      <p class="hint">Direct staff only see their own shifts, where they mark ＋ or － and add notes.</p>`;
+      <p class="hint">Direct staff only see their own shifts, where they mark ＋ or － and add notes, plus the Kitchen if you check it.</p>`;
   // Turn the Kitchen on or off for someone who already has access; everything else they can see stays the same
   list.querySelectorAll("[data-kit]").forEach((b) => (b.onclick = async () => {
     const row = rows.find((x) => x.email === b.dataset.kit), on = row.clients.includes(KIT), msg = $("access-msg");
@@ -174,11 +174,12 @@ const stopLive = () => { if (unsub) { unsub(); unsub = null; } };
 function route() {
   stopLive();
   if (!me.user) return;
+  const km = location.hash.match(/^#\/kitchen(?:\/([a-z]+))?(?:\/([A-Za-z0-9]+))?/);
+  if (km && me.kitchen) return renderKitchen(km[1] || "cook", km[2] || null);
+  // Direct staff (like the chef) get their own shifts, plus the Kitchen if it's turned on for them
   if (me.staffName && !me.admin) return renderStaffHome();
   if (location.hash === "#/mine") return renderStaffHome();
   if (location.hash === "#/review" && me.admin) return renderReview();
-  const km = location.hash.match(/^#\/kitchen(?:\/([a-z]+))?(?:\/([A-Za-z0-9]+))?/);
-  if (km && me.kitchen) return renderKitchen(km[1] || "cook", km[2] || null);
   const m = location.hash.match(/^#\/c\/([A-Za-z]+)(?:\/([a-z]+))?/);
   const client = m && me.clients.find((c) => c.id === m[1]);
   if (!client) return renderHome();
@@ -932,7 +933,7 @@ async function renderStaffHome() {
   } catch (e) { $("page").innerHTML = `<div class="card"><p class="error">Couldn't load your shifts. Check your connection.</p></div>`; return; }
   const dayBtns = Array.from({ length: 7 }, (_, k) => { const x = new Date(); x.setDate(x.getDate() - k);
     return `<button class="day" aria-pressed="${-k === shDay}" data-shd="${-k}">${k === 0 ? "Today" : k === 1 ? "Yesterday" : DAYS[x.getDay()].slice(0, 3)}</button>`; }).join("");
-  $("page").innerHTML = `<div class="card"><h2>Hi ${esc(nm)}</h2><div class="days">${dayBtns}</div>
+  $("page").innerHTML = `${isStaffLogin && me.kitchen ? `<a class="client-card mine-card" href="#/kitchen/plan"><span>🍳 Kitchen</span><span aria-hidden="true">›</span></a>` : ""}<div class="card"><h2>Hi ${esc(nm)}</h2><div class="days">${dayBtns}</div>
     <label class="due-label small">Earlier day <input type="date" id="sh-pick" value="${dateKey(d)}" max="${todayKey()}"></label>
     <p class="hint">${esc(d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}. Tap a shift to open its steps.</p>
     ${out.map((x, k) => `<button type="button" class="block-row tap-row" data-mine="${k}"><div class="block-time">${timeRange(x.it) || "Any time"}</div>
@@ -2492,6 +2493,7 @@ function renderKitchen(tab, recipeId) {
   $("client").classList.add("kitchen");
   $("client-title").textContent = "Kitchen";
   $("back-home").hidden = false;
+  $("back-home").textContent = me.staffName && !me.admin ? "‹ My shifts" : "‹ All clients";
   $("page-tabs").innerHTML = KIT_TABS.map(([k, l]) => `<a href="#/kitchen/${k}" class="tab" aria-current="${k === tab}">${l}</a>`).join("")
     + `<div class="k-clock" id="k-clock"></div>`;
   tickClock();
