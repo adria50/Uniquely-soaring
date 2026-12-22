@@ -614,6 +614,8 @@ h1, h2, .big-day, .blk-title { font-family: var(--display); }
 .s-name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .s-amt { color: var(--muted); }
 .s-star { color: #c48a00; flex: none; }
+.s-who-ed { background: #e8eefc; color: #3b5bab; }
+.s-who-me { background: #fbeab8; color: #6b4e00; }
 .s-tag { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #efe9dc; color: var(--muted); }
 .s-bought .s-name { color: var(--muted); text-decoration: line-through; }
 .s-tog { display: flex !important; align-items: center; gap: 10px; font-weight: 600; }

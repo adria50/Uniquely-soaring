@@ -174,6 +174,8 @@ const stopLive = () => { if (unsub) { unsub(); unsub = null; } };
 function route() {
   stopLive();
   if (!me.user) return;
+  // Dec 22: Adria's Daily Rhythm sends its grocery list here as #/kitchen/shop?dr=<list>. Add it to the family list, then clean up the address.
+  if (/^#\/kitchen\/shop\?dr=/.test(location.hash) && me.kitchen) { takeDailyRhythm(); return; }
   const km = location.hash.match(/^#\/kitchen(?:\/([a-z]+))?(?:\/([A-Za-z0-9]+))?/);
   if (km && me.kitchen) return renderKitchen(km[1] || "cook", km[2] || null);
   // Direct staff (like the chef) get their own shifts, plus the Kitchen if it's turned on for them
@@ -2757,6 +2759,22 @@ function shopConvert(name, by) {
   return { name: cap(name), amt: shopAmt(b) };
 }
 const shopSlug = (k) => k.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
+// Items from Daily Rhythm keep a fixed id ("dr-" + its name key), so sending again updates them instead of adding doubles.
+// who: "Edward" or "Adria" shows as a small tag on the row; the family's own items have no tag (household).
+async function takeDailyRhythm() {
+  const raw = location.hash.split("?dr=")[1] || "";
+  history.replaceState(null, "", "#/kitchen/shop");
+  let list = [];
+  try { const b = raw.replace(/-/g, "+").replace(/_/g, "/"); list = (JSON.parse(decodeURIComponent(escape(atob(b + "===".slice((b.length + 3) % 4))))).items || []); } catch (e) { alert("That list from Daily Rhythm didn't come through. Go back and tap Send again."); return route(); }
+  list = list.filter((x) => x && x.k && x.n);
+  if (!list.length) return route();
+  const ed = list.filter((x) => x.w === "Edward").length;
+  if (!confirm(`Add ${list.length} item${list.length === 1 ? "" : "s"} from Daily Rhythm to the family list?\n(${list.length - ed} Adria, ${ed} Edward)`)) return route();
+  const items = {}, at = Date.now();
+  list.forEach((x) => { items["dr-" + String(x.k).replace(/[^a-z0-9-]/gi, "")] = { name: cap(String(x.n)), amt: String(x.a || ""), sec: SHOP_SECS.includes(x.s) ? x.s : shopGuess(x.n), store: "", regular: false, bulk: false, who: x.w === "Edward" ? "Edward" : "Adria", by: "Daily Rhythm", at }; });
+  try { await setDoc(shopRef(), { items }, { merge: true }); } catch (e) { alert("Couldn't add them" + (e && e.code ? " (" + e.code + ")" : "") + ". Tell Claude what this says."); }
+  route();
+}
 let kStore = "";            // "" = General list, otherwise a specialty store's tab
 const shopRef = () => doc(db, "clients", KIT, "shop", "list");
 const shopKey = (id) => "x" + id;
@@ -2818,7 +2836,7 @@ async function drawShop() {
     return `<div class="s-row${on ? " is-done" : ""}">
       <button type="button" class="s-check" data-chk="${esc(l.key)}" aria-pressed="${on}" aria-label="${on ? "Put back on the list" : "Check off"}: ${esc(l.name)}">${on ? "✓" : ""}</button>
       <button type="button" class="s-name" data-card="${esc(l.id)}"><span>${esc(l.name)}${l.amt ? `<span class="s-amt">, ${esc(l.amt)}</span>` : ""}${l.kinds ? `<span class="s-kinds">${esc(l.kinds)}</span>` : ""}</span>
-        ${l.regular ? `<span class="s-star" aria-label="Regular">★</span>` : ""}${l.bulk ? `<span class="s-tag">Bulk</span>` : ""}</button>
+        ${l.who ? `<span class="s-tag s-who-${l.who === "Edward" ? "ed" : "me"}">${esc(l.who)}</span>` : ""}${l.regular ? `<span class="s-star" aria-label="Regular">★</span>` : ""}${l.bulk ? `<span class="s-tag">Bulk</span>` : ""}</button>
       ${srcBtn(l)}
     </div>${l.src && l.src.length > 1 && kOpenItems.has(l.id) ? `<div class="s-subs">${l.src.map((x, i) => subRow(l, x, i, on)).join("")}</div>` : ""}`;
   };
